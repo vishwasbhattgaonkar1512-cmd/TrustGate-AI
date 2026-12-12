@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import sessionmaker
 
 from tests.integration.test_postgres_persistence import pg_engine  # noqa: F401
+from trustgate.analysis.pipeline import run_assessment
 from trustgate.api.main import app
 from trustgate.core.config import Settings, get_settings
 from trustgate.core.identity import ComponentType
@@ -106,7 +107,11 @@ def test_golden_workflow_end_to_end(pg_engine) -> None:  # noqa: F811
 
     worker = AssessmentWorker(
         session_factory=SessionLocal,
-        evidence_collector=_fixture_evidence_collector,
+        pipeline_runner=lambda *, input_data, session_factory: run_assessment(
+            input_data=input_data,
+            session_factory=session_factory,
+            evidence_collector=_fixture_evidence_collector,
+        ),
     )
     assert worker.run_once(tenant_ids=[t1_id]) == 1
 
