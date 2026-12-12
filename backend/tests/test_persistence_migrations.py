@@ -156,11 +156,14 @@ def test_audit_role_privilege_sql_validation() -> None:
 def test_postgres_integration_migrations_and_append_only() -> None:
     url = os.environ["TRUSTGATE_TEST_DATABASE_URL"]
     engine = create_engine(url, future=True)
-    first = run_migrations(engine)
-    assert "0001" in first
+    run_migrations(engine)
     second = run_migrations(engine)
     assert second == []
     with engine.connect() as conn:
+        recorded = conn.execute(
+            text("SELECT version FROM schema_migrations WHERE version = '0001'")
+        ).scalar_one_or_none()
+        assert recorded == "0001"
         count = conn.execute(
             text(
                 "SELECT count(*) FROM information_schema.tables "

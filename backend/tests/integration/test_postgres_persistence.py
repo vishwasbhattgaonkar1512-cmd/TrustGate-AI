@@ -198,10 +198,11 @@ def test_pg_baseline_audit_and_append_only_rejection(pg_engine) -> None:
             aggregate_id=b.id,
             payload={"ok": True},
         )
+        t_id = t.id
 
     with SessionLocal.begin() as s:
         with pytest.raises(DBAPIError, match="append-only"):
-            s.execute(text("DELETE FROM audit_events WHERE tenant_id = :tid"), {"tid": t.id})
+            s.execute(text("DELETE FROM audit_events WHERE tenant_id = :tid"), {"tid": t_id})
 
 
 def test_pg_jobs_skip_locked_fencing_and_idempotency(pg_engine) -> None:
@@ -221,21 +222,23 @@ def test_pg_jobs_skip_locked_fencing_and_idempotency(pg_engine) -> None:
             IdempotencyRepository(s).reserve_key(
                 tenant_id=t.id, key="k1", endpoint="/api/assess", request_hash="z" * 64
             )
+        t_id = t.id
+        j_id = j.id
 
     with SessionLocal.begin() as s1:
-        c1 = JobRepository(s1).claim_next_job(tenant_id=t.id, lease_seconds=1)
+        c1 = JobRepository(s1).claim_next_job(tenant_id=t_id, lease_seconds=1)
         assert c1 is not None and c1.attempts == 1
         c1.lease_expires_at = datetime.now(UTC) - timedelta(seconds=5)
 
     with SessionLocal.begin() as s2:
-        c2 = JobRepository(s2).claim_next_job(tenant_id=t.id, lease_seconds=30)
+        c2 = JobRepository(s2).claim_next_job(tenant_id=t_id, lease_seconds=30)
         assert c2 is not None and c2.attempts == 2
         with pytest.raises(RepositoryError, match="Stale worker"):
             JobRepository(s2).mark_completed(
-                tenant_id=t.id, job_id=j.id, expected_attempts=1
+                tenant_id=t_id, job_id=j_id, expected_attempts=1
             )
         done = JobRepository(s2).mark_completed(
-            tenant_id=t.id, job_id=j.id, expected_attempts=2
+            tenant_id=t_id, job_id=j_id, expected_attempts=2
         )
         assert done.status == "COMPLETED"
 
@@ -276,12 +279,15 @@ def test_pg_concurrent_audit_append_and_job_skip_locked_and_idempotency(pg_engin
         j2, _ = JobRepository(s).enqueue_job(
             tenant_id=t.id, job_type="assess", payload={"n": 2}, dedup_key="j2"
         )
+        t_id = t.id
+        j1_id = j1.id
+        j2_id = j2.id
 
     def _append(barrier: threading.Barrier, label: str) -> int:
         with SessionLocal.begin() as s:
             barrier.wait()
             ev = AuditEventRepository(s).append_event(
-                tenant_id=t.id, event_type=f"ev.{label}", payload={"label": label}
+                tenant_id=t_id, event_type=f"ev.{label}", payload={"label": label}
             )
             return ev.seq
 
@@ -291,18 +297,18 @@ def test_pg_concurrent_audit_append_and_job_skip_locked_and_idempotency(pg_engin
     def _claim(barrier: threading.Barrier) -> uuid.UUID:
         with SessionLocal.begin() as s:
             barrier.wait()
-            job = JobRepository(s).claim_next_job(tenant_id=t.id, lease_seconds=30)
+            job = JobRepository(s).claim_next_job(tenant_id=t_id, lease_seconds=30)
             assert job is not None
             return job.id
 
     c1, c2 = _run_concurrent_pair(_claim, _claim)
-    assert {c1, c2} == {j1.id, j2.id}
+    assert {c1, c2} == {j1_id, j2_id}
 
     def _reserve(barrier: threading.Barrier) -> bool:
         with SessionLocal.begin() as s:
             barrier.wait()
             _, created = IdempotencyRepository(s).reserve_key(
-                tenant_id=t.id, key="race-k", endpoint="/api/race", request_hash="r" * 64
+                tenant_id=t_id, key="race-k", endpoint="/api/race", request_hash="r" * 64
             )
             return created
 
@@ -371,17 +377,26 @@ def test_pg_concurrent_baseline_activation_preserves_single_active(pg_engine) ->
             reason="OK",
             evidence_refs=[],
         )
+        t_id = t.id
+        c_id = c.id
+        u_id = u.id
+        v1_id = v1.id
+        v2_id = v2.id
+        d1_id = d1.id
+        d2_id = d2.id
 
-    def _activate(barrier: threading.Barrier, ver_id: uuid.UUID, dec_id: uuid.UUID, fp: str) -> str:
+    def _activate(
+        barrier: threading.Barrier, ver_id: uuid.UUID, dec_id: uuid.UUID, fp: str
+    ) -> str:
         try:
             with SessionLocal.begin() as s:
                 barrier.wait()
                 BaselineRepository(s).approve_and_activate_baseline(
-                    tenant_id=t.id,
-                    component_id=c.id,
+                    tenant_id=t_id,
+                    component_id=c_id,
                     component_version_id=ver_id,
                     decision_id=dec_id,
-                    approved_by=u.id,
+                    approved_by=u_id,
                     fingerprint=fp,
                 )
             return "OK"
@@ -389,10 +404,10 @@ def test_pg_concurrent_baseline_activation_preserves_single_active(pg_engine) ->
             return "CONFLICT"
 
     res1, res2 = _run_concurrent_pair(
-        lambda b: _activate(b, v1.id, d1.id, "1" * 64),
-        lambda b: _activate(b, v2.id, d2.id, "2" * 64),
+        lambda b: _activate(b, v1_id, d1_id, "1" * 64),
+        lambda b: _activate(b, v2_id, d2_id, "2" * 64),
     )
     assert "OK" in {res1, res2}
     with SessionLocal.begin() as s:
-        active = BaselineRepository(s).get_active_baseline(tenant_id=t.id, component_id=c.id)
+        active = BaselineRepository(s).get_active_baseline(tenant_id=t_id, component_id=c_id)
         assert active is not None
