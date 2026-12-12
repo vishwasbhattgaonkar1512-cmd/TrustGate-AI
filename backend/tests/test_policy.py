@@ -1,0 +1,131 @@
+"""Tests for Phase 7.2 Deterministic Policy Engine."""
+
+import pytest
+
+from trustgate.core.models import (
+    DecisionVerdict,
+    EvidenceBlock,
+    EvidenceProvenance,
+    EvidenceStatus,
+    ScopeConfidence,
+)
+from trustgate.core.policy import POLICY_VERSION, evaluate_policy
+from trustgate.mcp_security.permission_deriver import (
+    DerivedPermission,
+    PermissionDerivationResult,
+    PermissionScope,
+)
+
+
+def _ev(
+    kind: str = "osv_vulnerability_scan",
+    *,
+    status: EvidenceStatus = EvidenceStatus.VERIFIED,
+    provenance: EvidenceProvenance = EvidenceProvenance.LIVE_EXTERNAL,
+    data: dict[str, object] | None = None,
+    ev_hash: str = "a" * 64,
+) -> EvidenceBlock:
+    return EvidenceBlock(
+        kind=kind,
+        source="https://api.osv.dev/v1/query",
+        provenance=provenance,
+        status=status,
+        data=data or {"vulns": []},
+        reason="not verified" if status != EvidenceStatus.VERIFIED else None,
+        hash=ev_hash,
+    )
+
+
+def test_mandatory_evidence_and_provenance_enforcement() -> None:
+    ok = _ev()
+    res_ok = evaluate_policy(
+        evidence_blocks=[ok],
+        required_live_kinds=frozenset({"osv_vulnerability_scan"}),
+    )
+    assert res_ok.verdict == DecisionVerdict.ALLOW
+    assert res_ok.policy_version == POLICY_VERSION
+
+    # Missing mandatory evidence -> REVIEW
+    res_missing = evaluate_policy(
+        evidence_blocks=[],
+        required_live_kinds=frozenset({"osv_vulnerability_scan"}),
+    )
+    assert res_missing.verdict == DecisionVerdict.REVIEW
+    assert "MANDATORY_EVIDENCE_MISSING" in res_missing.rule_ids
+
+    # UNKNOWN / FAILED / FIXTURE / STUBBED -> never ALLOW
+    for bad_ev in (
+        _ev(status=EvidenceStatus.UNKNOWN),
+        _ev(status=EvidenceStatus.FAILED),
+        _ev(provenance=EvidenceProvenance.FIXTURE),
+        _ev(provenance=EvidenceProvenance.STUBBED),
+        _ev(provenance=EvidenceProvenance.UNKNOWN),
+    ):
+        res = evaluate_policy(
+            evidence_blocks=[bad_ev],
+            required_live_kinds=frozenset({"osv_vulnerability_scan"}),
+        )
+        assert res.verdict != DecisionVerdict.ALLOW
+
+
+@pytest.mark.parametrize(
+    ("score", "expected_verdict"),
+    [
+        (6.9, DecisionVerdict.ALLOW),
+        (7.0, DecisionVerdict.REVIEW),
+        (8.9, DecisionVerdict.REVIEW),
+        (9.0, DecisionVerdict.BLOCK),
+        (10.0, DecisionVerdict.BLOCK),
+    ],
+)
+def test_cvss_thresholds(score: float, expected_verdict: DecisionVerdict) -> None:
+    ev = _ev(data={"vulns": [{"id": "CVE-2026-0001", "cvss_score": score}]})
+    res = evaluate_policy(evidence_blocks=[ev])
+    assert res.verdict == expected_verdict
+
+
+def test_missing_or_invalid_cvss_triggers_review() -> None:
+    ev_missing = _ev(data={"vulns": [{"id": "CVE-1"}]})
+    assert evaluate_policy(evidence_blocks=[ev_missing]).verdict == DecisionVerdict.REVIEW
+
+    ev_invalid = _ev(data={"vulns": [{"id": "CVE-2", "cvss_score": 11.5}]})
+    assert evaluate_policy(evidence_blocks=[ev_invalid]).verdict == DecisionVerdict.REVIEW
+
+
+def test_mcp_sensitive_permissions_and_coverage() -> None:
+    perm_res = PermissionDerivationResult(
+        permissions=(
+            DerivedPermission(
+                scope=PermissionScope.FS_WRITE,
+                confidence=ScopeConfidence.INFERRED,
+                rule_id="PERM-INF-FS-WRITE",
+                tool_name="write_file",
+                reason="Filesystem write",
+                evidence=_ev(kind="mcp_tool_signature"),
+            ),
+        ),
+        contract_coverage=EvidenceStatus.VERIFIED,
+    )
+    res = evaluate_policy(evidence_blocks=[], permission_result=perm_res)
+    assert res.verdict == DecisionVerdict.REVIEW
+    assert "MCP_SENSITIVE_PERMISSION" in res.rule_ids
+
+
+def test_precedence_order_independence_and_100x_determinism() -> None:
+    ev_crit = _ev(
+        data={"vulns": [{"id": "CVE-CRIT", "cvss_score": 9.8}]},
+        ev_hash="b" * 64,
+    )
+    ev_high = _ev(
+        data={"vulns": [{"id": "CVE-HIGH", "cvss_score": 7.5}]},
+        ev_hash="c" * 64,
+    )
+    r1 = evaluate_policy(evidence_blocks=[ev_crit, ev_high])
+    r2 = evaluate_policy(evidence_blocks=[ev_high, ev_crit])
+    assert r1 == r2
+    assert r1.verdict == DecisionVerdict.BLOCK
+    assert "VULN_CRITICAL_CVSS" in r1.rule_ids
+    assert "VULN_HIGH_CVSS" in r1.rule_ids
+
+    for _ in range(100):
+        assert evaluate_policy(evidence_blocks=[ev_crit, ev_high]) == r1
