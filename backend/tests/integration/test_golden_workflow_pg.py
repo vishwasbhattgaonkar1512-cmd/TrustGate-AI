@@ -221,10 +221,23 @@ def test_golden_workflow_end_to_end(pg_engine) -> None:  # noqa: F811
         assert dec2.baseline_id != dec1.baseline_id
 
     # Stage D: Final verification of persisted state, audit hash-chain, outbox, passport, isolation
+    handled_events: list[uuid.UUID] = []
     dispatcher = OutboxDispatcher()
-    with SessionLocal.begin() as s:
-        dispatched = dispatcher.dispatch_pending(session=s, tenant_id=t1_id)
-        assert dispatched >= 4
+    for ev_type in ("assessment.requested", "assessment.completed", "review.decided"):
+        dispatcher.register_handler(ev_type, lambda ev: handled_events.append(ev.id))
+    dispatched = dispatcher.dispatch_pending(
+        tenant_id=t1_id,
+        session_factory=SessionLocal.begin,
+    )
+    assert dispatched >= 4
+    assert len(handled_events) == dispatched
+    assert (
+        dispatcher.dispatch_pending(
+            tenant_id=t1_id,
+            session_factory=SessionLocal.begin,
+        )
+        == 0
+    )
 
     with SessionLocal() as s:
         assert (
