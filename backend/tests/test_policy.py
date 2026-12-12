@@ -1,7 +1,8 @@
-"""Tests for Phase 7.2 Deterministic Policy Engine."""
+"""Tests for Phase 7.2.1 Deterministic Policy Engine (fail-closed contract)."""
 
 import pytest
 
+from trustgate.core.identity import ComponentType
 from trustgate.core.models import (
     DecisionVerdict,
     EvidenceBlock,
@@ -36,19 +37,30 @@ def _ev(
     )
 
 
-def test_mandatory_evidence_and_provenance_enforcement() -> None:
-    ok = _ev()
+def test_mandatory_evidence_and_fail_closed_config() -> None:
+    osv_ok = _ev("osv_vulnerability_scan")
+    pypi_ok = _ev("pypi_registry_metadata", ev_hash="b" * 64)
+
     res_ok = evaluate_policy(
-        evidence_blocks=[ok],
-        required_live_kinds=frozenset({"osv_vulnerability_scan"}),
+        component_type=ComponentType.PYPI_PACKAGE,
+        evidence_blocks=[osv_ok, pypi_ok],
     )
     assert res_ok.verdict == DecisionVerdict.ALLOW
     assert res_ok.policy_version == POLICY_VERSION
 
+    # Explicitly empty requirements for non-MCP must not ALLOW
+    res_empty_req = evaluate_policy(
+        component_type=ComponentType.PYPI_PACKAGE,
+        evidence_blocks=[],
+        required_live_kinds=frozenset(),
+    )
+    assert res_empty_req.verdict == DecisionVerdict.REVIEW
+    assert "MANDATORY_EVIDENCE_CONFIG_EMPTY" in res_empty_req.rule_ids
+
     # Missing mandatory evidence -> REVIEW
     res_missing = evaluate_policy(
-        evidence_blocks=[],
-        required_live_kinds=frozenset({"osv_vulnerability_scan"}),
+        component_type=ComponentType.PYPI_PACKAGE,
+        evidence_blocks=[osv_ok],
     )
     assert res_missing.verdict == DecisionVerdict.REVIEW
     assert "MANDATORY_EVIDENCE_MISSING" in res_missing.rule_ids
@@ -62,8 +74,8 @@ def test_mandatory_evidence_and_provenance_enforcement() -> None:
         _ev(provenance=EvidenceProvenance.UNKNOWN),
     ):
         res = evaluate_policy(
+            component_type=ComponentType.GIT_REPO,
             evidence_blocks=[bad_ev],
-            required_live_kinds=frozenset({"osv_vulnerability_scan"}),
         )
         assert res.verdict != DecisionVerdict.ALLOW
 
@@ -80,33 +92,71 @@ def test_mandatory_evidence_and_provenance_enforcement() -> None:
 )
 def test_cvss_thresholds(score: float, expected_verdict: DecisionVerdict) -> None:
     ev = _ev(data={"vulns": [{"id": "CVE-2026-0001", "cvss_score": score}]})
-    res = evaluate_policy(evidence_blocks=[ev])
+    res = evaluate_policy(
+        component_type=ComponentType.GIT_REPO,
+        evidence_blocks=[ev],
+    )
     assert res.verdict == expected_verdict
 
 
 def test_missing_or_invalid_cvss_triggers_review() -> None:
     ev_missing = _ev(data={"vulns": [{"id": "CVE-1"}]})
-    assert evaluate_policy(evidence_blocks=[ev_missing]).verdict == DecisionVerdict.REVIEW
+    assert (
+        evaluate_policy(
+            component_type=ComponentType.GIT_REPO, evidence_blocks=[ev_missing]
+        ).verdict
+        == DecisionVerdict.REVIEW
+    )
 
     ev_invalid = _ev(data={"vulns": [{"id": "CVE-2", "cvss_score": 11.5}]})
-    assert evaluate_policy(evidence_blocks=[ev_invalid]).verdict == DecisionVerdict.REVIEW
+    assert (
+        evaluate_policy(
+            component_type=ComponentType.GIT_REPO, evidence_blocks=[ev_invalid]
+        ).verdict
+        == DecisionVerdict.REVIEW
+    )
 
 
-def test_mcp_sensitive_permissions_and_coverage() -> None:
+def test_mcp_missing_permission_result_fails_closed() -> None:
+    res = evaluate_policy(
+        component_type=ComponentType.MCP_SERVER,
+        evidence_blocks=[],
+        permission_result=None,
+    )
+    assert res.verdict == DecisionVerdict.REVIEW
+    assert "MCP_PERMISSION_EVIDENCE_MISSING" in res.rule_ids
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [
+        PermissionScope.REPO_WRITE,
+        PermissionScope.FS_WRITE,
+        PermissionScope.EXEC_COMMAND,
+        PermissionScope.NET_EGRESS,
+        PermissionScope.DB_WRITE,
+        PermissionScope.SECRETS_READ,
+    ],
+)
+def test_all_six_sensitive_mcp_permissions_trigger_review(scope: PermissionScope) -> None:
     perm_res = PermissionDerivationResult(
         permissions=(
             DerivedPermission(
-                scope=PermissionScope.FS_WRITE,
+                scope=scope,
                 confidence=ScopeConfidence.INFERRED,
-                rule_id="PERM-INF-FS-WRITE",
-                tool_name="write_file",
-                reason="Filesystem write",
+                rule_id="PERM-INF-TEST",
+                tool_name="t",
+                reason="Sensitive permission",
                 evidence=_ev(kind="mcp_tool_signature"),
             ),
         ),
         contract_coverage=EvidenceStatus.VERIFIED,
     )
-    res = evaluate_policy(evidence_blocks=[], permission_result=perm_res)
+    res = evaluate_policy(
+        component_type=ComponentType.MCP_SERVER,
+        evidence_blocks=[],
+        permission_result=perm_res,
+    )
     assert res.verdict == DecisionVerdict.REVIEW
     assert "MCP_SENSITIVE_PERMISSION" in res.rule_ids
 
@@ -120,12 +170,24 @@ def test_precedence_order_independence_and_100x_determinism() -> None:
         data={"vulns": [{"id": "CVE-HIGH", "cvss_score": 7.5}]},
         ev_hash="c" * 64,
     )
-    r1 = evaluate_policy(evidence_blocks=[ev_crit, ev_high])
-    r2 = evaluate_policy(evidence_blocks=[ev_high, ev_crit])
+    r1 = evaluate_policy(
+        component_type=ComponentType.GIT_REPO,
+        evidence_blocks=[ev_crit, ev_high],
+    )
+    r2 = evaluate_policy(
+        component_type=ComponentType.GIT_REPO,
+        evidence_blocks=[ev_high, ev_crit],
+    )
     assert r1 == r2
     assert r1.verdict == DecisionVerdict.BLOCK
     assert "VULN_CRITICAL_CVSS" in r1.rule_ids
     assert "VULN_HIGH_CVSS" in r1.rule_ids
 
     for _ in range(100):
-        assert evaluate_policy(evidence_blocks=[ev_crit, ev_high]) == r1
+        assert (
+            evaluate_policy(
+                component_type=ComponentType.GIT_REPO,
+                evidence_blocks=[ev_crit, ev_high],
+            )
+            == r1
+        )

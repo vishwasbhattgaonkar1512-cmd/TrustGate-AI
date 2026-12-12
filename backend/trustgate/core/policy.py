@@ -12,6 +12,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
+from trustgate.core.identity import ComponentType
 from trustgate.core.models import (
     DecisionVerdict,
     EvidenceBlock,
@@ -24,6 +25,13 @@ from trustgate.mcp_security.permission_deriver import (
 )
 
 POLICY_VERSION = "1.0.0"
+
+DEFAULT_REQUIRED_LIVE_EVIDENCE: dict[ComponentType, frozenset[str]] = {
+    ComponentType.PYPI_PACKAGE: frozenset({"osv_vulnerability_scan", "pypi_registry_metadata"}),
+    ComponentType.NPM_PACKAGE: frozenset({"osv_vulnerability_scan", "npm_registry_metadata"}),
+    ComponentType.MCP_SERVER: frozenset(),
+    ComponentType.GIT_REPO: frozenset({"osv_vulnerability_scan"}),
+}
 
 _SENSITIVE_PERMISSIONS: frozenset[PermissionScope] = frozenset(
     {
@@ -94,8 +102,9 @@ def _extract_cvss_score(vuln: dict[str, Any]) -> float | None:
 
 def evaluate_policy(
     *,
+    component_type: ComponentType,
     evidence_blocks: Sequence[EvidenceBlock],
-    required_live_kinds: frozenset[str] = frozenset(),
+    required_live_kinds: frozenset[str] | None = None,
     permission_result: PermissionDerivationResult | None = None,
 ) -> PolicyDecision:
     """Evaluate all deterministic policy rules without side effects or AI."""
@@ -104,8 +113,23 @@ def evaluate_policy(
     for block in evidence_blocks:
         by_kind.setdefault(block.kind, []).append(block)
 
+    effective_required = (
+        DEFAULT_REQUIRED_LIVE_EVIDENCE[component_type]
+        if required_live_kinds is None
+        else required_live_kinds
+    )
+
+    if component_type != ComponentType.MCP_SERVER and not effective_required:
+        findings.append(
+            PolicyFinding(
+                rule_id="MANDATORY_EVIDENCE_CONFIG_EMPTY",
+                verdict=DecisionVerdict.REVIEW,
+                reason="Mandatory live evidence requirements cannot be empty.",
+            )
+        )
+
     # 1. Mandatory live evidence checks
-    for kind in sorted(required_live_kinds):
+    for kind in sorted(effective_required):
         blocks = by_kind.get(kind, [])
         if not blocks:
             findings.append(
@@ -194,7 +218,15 @@ def evaluate_policy(
                 )
 
     # 3. MCP permission-risk rules
-    if permission_result is not None:
+    if component_type == ComponentType.MCP_SERVER and permission_result is None:
+        findings.append(
+            PolicyFinding(
+                rule_id="MCP_PERMISSION_EVIDENCE_MISSING",
+                verdict=DecisionVerdict.REVIEW,
+                reason="MCP assessment is missing permission derivation evidence.",
+            )
+        )
+    elif permission_result is not None:
         if permission_result.contract_coverage != EvidenceStatus.VERIFIED:
             findings.append(
                 PolicyFinding(
