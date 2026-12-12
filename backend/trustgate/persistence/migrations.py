@@ -340,6 +340,11 @@ MIGRATIONS: tuple[Migration, ...] = (
         name="initial_governance_schema",
         statements=_INITIAL_GOVERNANCE_STATEMENTS,
     ),
+    Migration(
+        version="0002",
+        name="add_user_password_hash",
+        statements=("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;",),
+    ),
 )
 
 
