@@ -43,15 +43,11 @@ pytestmark = pytest.mark.integration
 TEST_SECRET = "phase10-golden-workflow-jwt-secret-32b"
 
 
-def _fixture_evidence_collector(
-    component_type: ComponentType,
-    source: str,
-    submitted_version: str | None,
-    registry_source: str | None,
-) -> list[EvidenceBlock]:
-    """Controlled fixture-backed evidence collector for Golden Workflow testing."""
-    return [
-        EvidenceBlock(
+class _FixtureOSVAdapter:
+    """Controlled fixture-backed OSV adapter for Golden Workflow testing."""
+
+    def fetch_vulnerabilities(self, **kwargs: object) -> EvidenceBlock:
+        return EvidenceBlock(
             kind="OSV_VULNERABILITIES",
             status=EvidenceStatus.VERIFIED,
             provenance=EvidenceProvenance.FIXTURE,
@@ -59,7 +55,6 @@ def _fixture_evidence_collector(
             summary="No known vulnerabilities in fixture",
             raw_evidence={"vulns": []},
         )
-    ]
 
 
 def test_golden_workflow_end_to_end(pg_engine) -> None:  # noqa: F811
@@ -110,7 +105,7 @@ def test_golden_workflow_end_to_end(pg_engine) -> None:  # noqa: F811
         pipeline_runner=lambda *, input_data, session_factory: run_assessment(
             input_data=input_data,
             session_factory=session_factory,
-            evidence_collector=_fixture_evidence_collector,
+            osv_adapter=_FixtureOSVAdapter(),  # type: ignore[arg-type]
         ),
     )
     assert worker.run_once(tenant_ids=[t1_id]) == 1
