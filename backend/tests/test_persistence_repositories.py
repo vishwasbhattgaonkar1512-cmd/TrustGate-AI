@@ -247,3 +247,102 @@ def test_savepoint_recovery_and_unrelated_integrity_error_reraised() -> None:
             display_source="httpx",
         )
     assert s_reraises.savepoints_exited == 1
+
+
+def test_assessment_evidence_decision_and_material_change_repositories() -> None:
+    from trustgate.persistence.models_db import (
+        AssessmentModel,
+        DecisionModel,
+        EvidenceSnapshotModel,
+        MaterialChangeModel,
+    )
+    from trustgate.persistence.repositories import (
+        AssessmentRepository,
+        DecisionRepository,
+        EvidenceRepository,
+        MaterialChangeRepository,
+    )
+
+    t1 = uuid.uuid4()
+    comp_id = uuid.uuid4()
+    ver_id = uuid.uuid4()
+    ver = ComponentVersionModel(
+        id=ver_id,
+        tenant_id=t1,
+        component_id=comp_id,
+        fingerprint="e" * 64,
+        canonical_version="1.0.0",
+        snapshot={"tools": []},
+    )
+
+    # Create assessment
+    s_assess = _FakeSession(results=[[ver]])
+    assess = AssessmentRepository(s_assess).create_assessment(  # type: ignore[arg-type]
+        tenant_id=t1,
+        component_id=comp_id,
+        component_version_id=ver_id,
+        status="RUNNING",
+        stage="EVIDENCE",
+    )
+    assert isinstance(assess, AssessmentModel)
+    assert assess.tenant_id == t1
+    assert s_assess.committed == 0
+
+    # Wrong-tenant assessment creation rejected
+    with pytest.raises(RepositoryError, match="Component version not found"):
+        AssessmentRepository(_FakeSession(results=[[]])).create_assessment(  # type: ignore[arg-type]
+            tenant_id=uuid.uuid4(),
+            component_id=comp_id,
+            component_version_id=ver_id,
+            status="RUNNING",
+            stage="EVIDENCE",
+        )
+
+    # Append-only EvidenceRepository
+    assert not hasattr(EvidenceRepository, "update_evidence")
+    assert not hasattr(EvidenceRepository, "delete_evidence")
+    s_ev = _FakeSession(results=[[assess]])
+    ev = EvidenceRepository(s_ev).create_evidence(  # type: ignore[arg-type]
+        tenant_id=t1,
+        assessment_id=assess.id,
+        kind="mcp_manifest",
+        source="manifest.json",
+        provenance="FIXTURE",
+        status="VERIFIED",
+        data={"tools": []},
+        payload_hash="f" * 64,
+    )
+    assert isinstance(ev, EvidenceSnapshotModel)
+    assert s_ev.committed == 0
+
+    # Append-only DecisionRepository
+    assert not hasattr(DecisionRepository, "update_decision")
+    assert not hasattr(DecisionRepository, "delete_decision")
+    s_dec = _FakeSession(results=[[assess]])
+    dec = DecisionRepository(s_dec).create_decision(  # type: ignore[arg-type]
+        tenant_id=t1,
+        component_id=comp_id,
+        assessment_id=assess.id,
+        verdict="REVIEW",
+        rule_id="POL-MCP-001",
+        reason="Requires human review",
+        evidence_refs=[str(ev.id)],
+    )
+    assert isinstance(dec, DecisionModel)
+    assert dec.verdict == "REVIEW"
+    assert s_dec.committed == 0
+
+    # Append-only MaterialChangeRepository
+    assert not hasattr(MaterialChangeRepository, "update_material_change")
+    assert not hasattr(MaterialChangeRepository, "delete_material_change")
+    s_mc = _FakeSession(results=[[assess]])
+    mc = MaterialChangeRepository(s_mc).create_material_change(  # type: ignore[arg-type]
+        tenant_id=t1,
+        component_id=comp_id,
+        assessment_id=assess.id,
+        materiality="SIGNIFICANT",
+        reassessment_scope="PERMISSION_REASSESSMENT",
+        changes=[{"path": "tools.read_file.description"}],
+    )
+    assert isinstance(mc, MaterialChangeModel)
+    assert s_mc.committed == 0
