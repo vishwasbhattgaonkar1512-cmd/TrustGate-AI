@@ -167,8 +167,11 @@ def test_golden_workflow_end_to_end(pg_engine) -> None:  # noqa: F811
         changes = list_component_changes(
             session=s, tenant_id=t1_id, component_id=reg1.component_id
         )
-        assert len(changes) >= 1
-        assert "repo:write" in str(changes[0]["changes"])
+        reg2_changes = [
+            c for c in changes if c["assessment_id"] == str(reg2.assessment_id)
+        ]
+        assert len(reg2_changes) == 1
+        assert "repo:write" in str(reg2_changes[0]["changes"])
 
     # Stage C: Developer RBAC rejection via API, then Reviewer approval + idempotency + rollback
     dev_tok = create_access_token(
