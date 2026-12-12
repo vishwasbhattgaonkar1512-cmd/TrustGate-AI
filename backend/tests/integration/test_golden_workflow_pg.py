@@ -101,7 +101,7 @@ def test_golden_workflow_end_to_end(pg_engine) -> None:  # noqa: F811
         )
 
     worker = AssessmentWorker(
-        session_factory=SessionLocal,
+        session_factory=SessionLocal.begin,
         pipeline_runner=lambda *, input_data, session_factory: run_assessment(
             input_data=input_data,
             session_factory=session_factory,
