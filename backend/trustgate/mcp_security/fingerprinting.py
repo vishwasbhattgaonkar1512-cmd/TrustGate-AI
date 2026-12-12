@@ -33,3 +33,14 @@ def fingerprint_mcp_config(payload: dict[str, Any]) -> FingerprintResult:
     redacted = redact_secrets(url_sanitized)
     canonical = canonicalise_bytes(redacted)
     return hash_canonical_bytes(canonical)
+
+
+def fingerprint_mcp_manifest(tools_payload: list[dict[str, Any]]) -> FingerprintResult:
+    """Sanitize URLs, redact secrets, canonicalise tools as set-like, and SHA-256 hash."""
+    url_sanitized = _sanitize_url_fields({"tools": tools_payload})
+    redacted = redact_secrets(url_sanitized)
+    canonical = canonicalise_bytes(
+        redacted,
+        set_like_paths=frozenset({("tools",)}),
+    )
+    return hash_canonical_bytes(canonical)

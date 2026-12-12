@@ -6,6 +6,7 @@ Purpose:
 """
 
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -49,4 +50,38 @@ class McpConfigParseResult(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     servers: tuple[McpServerDeclaration, ...]
+    warnings: tuple[str, ...] = ()
+
+
+class ManifestCompleteness(StrEnum):
+    """Completeness state of an exported MCP tools/list manifest."""
+
+    COMPLETE = "COMPLETE"
+    PARTIAL = "PARTIAL"
+
+
+class McpToolDefinition(BaseModel):
+    """Immutable representation of an advertised MCP tool."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
+
+    name: str = Field(..., min_length=1, max_length=128)
+    title: str | None = None
+    description: str | None = None
+    input_schema: dict[str, Any]
+    output_schema: dict[str, Any] | None = None
+    annotations: dict[str, Any] = Field(default_factory=dict)
+    icons: tuple[dict[str, Any], ...] = ()
+    meta: dict[str, Any] | None = Field(default=None, alias="_meta")
+
+
+class McpManifestParseResult(BaseModel):
+    """Result of statically parsing an exported MCP tools/list manifest."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    tools: tuple[McpToolDefinition, ...]
+    completeness: ManifestCompleteness
+    next_cursor: str | None = None
+    manifest_fingerprint: FingerprintResult
     warnings: tuple[str, ...] = ()

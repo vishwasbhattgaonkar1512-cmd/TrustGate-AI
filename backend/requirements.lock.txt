@@ -1,6 +1,7 @@
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
+attrs==26.1.0
 certifi==2026.11.20
 click==8.5.1
 colorama==0.4.6
@@ -11,6 +12,8 @@ httptools==0.9.0
 httpx==0.29.0
 idna==3.22
 iniconfig==2.3.1
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
 opentelemetry-api==1.46.1
 packaging==26.4
 pluggy==1.7.0
@@ -25,6 +28,8 @@ pytest==8.4.2
 pytest-asyncio==0.26.0
 python-dotenv==1.2.4
 PyYAML==6.0.4
+referencing==0.37.0
+rpds-py==2026.9.1
 ruff==0.17.7
 SQLAlchemy==2.1.10
 starlette==1.10.0
