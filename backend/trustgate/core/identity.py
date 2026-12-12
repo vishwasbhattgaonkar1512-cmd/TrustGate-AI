@@ -46,18 +46,33 @@ def _compute_logical_key(
     tenant_id: str,
     component_type: ComponentType,
     normalized_source: str,
+    registry_source: str | None = None,
 ) -> str:
     """Compute deterministic SHA-256 logical key from canonical identity material."""
     material = {
         "component_type": component_type.value,
         "normalized_source": normalized_source,
+        "registry_source": registry_source,
         "tenant_id": tenant_id,
     }
     return hash_canonical_bytes(canonicalise_bytes(material)).digest
 
 
+def _sanitize_kv_string(raw_kv: str) -> str:
+    """Redact sensitive key=value pairs in query or query-like fragment strings."""
+    sanitized_pairs = [
+        (k, "[REDACTED]" if k.lower() in _SENSITIVE_QUERY_KEYS else v)
+        for k, v in parse_qsl(raw_kv, keep_blank_values=True)
+    ]
+    return urlencode(sanitized_pairs)
+
+
 def _sanitize_url(raw_url: str, *, lowercase_scheme_host: bool) -> str:
-    """Strip userinfo credentials and redact sensitive query parameters from a URL."""
+    """Strip userinfo credentials and redact sensitive query/fragment parameters.
+
+    Note: Opaque fragments without key=value structure are preserved as-is and
+    cannot be reliably classified as secrets.
+    """
     parts = urlsplit(raw_url)
     if not parts.scheme or not parts.hostname:
         raise IdentityError("URL source must include both scheme and hostname.")
@@ -68,15 +83,12 @@ def _sanitize_url(raw_url: str, *, lowercase_scheme_host: bool) -> str:
         host = f"[{host}]"
     netloc = f"{host}:{parts.port}" if parts.port is not None else host
 
-    query = parts.query
-    if query:
-        sanitized_pairs = [
-            (k, "[REDACTED]" if k.lower() in _SENSITIVE_QUERY_KEYS else v)
-            for k, v in parse_qsl(query, keep_blank_values=True)
-        ]
-        query = urlencode(sanitized_pairs)
+    query = _sanitize_kv_string(parts.query) if parts.query else parts.query
+    fragment = parts.fragment
+    if fragment and "=" in fragment:
+        fragment = _sanitize_kv_string(fragment)
 
-    return urlunsplit((scheme, netloc, parts.path, query, parts.fragment))
+    return urlunsplit((scheme, netloc, parts.path, query, fragment))
 
 
 def normalize_source(source: str, component_type: ComponentType) -> tuple[str, str]:
@@ -130,6 +142,7 @@ class ComponentIdentity(BaseModel):
     component_type: ComponentType
     normalized_source: str
     display_source: str
+    registry_source: str | None = None
 
     @model_validator(mode="after")
     def validate_identity_consistency(self) -> "ComponentIdentity":
@@ -138,12 +151,18 @@ class ComponentIdentity(BaseModel):
             raise ValueError("tenant_id must be non-empty.")
         if not self.normalized_source.strip() or not self.display_source.strip():
             raise ValueError("normalized_source and display_source must be non-empty.")
+        if self.registry_source is not None and self.component_type not in {
+            ComponentType.NPM_PACKAGE,
+            ComponentType.PYPI_PACKAGE,
+        }:
+            raise ValueError("registry_source is only supported for npm and PyPI packages.")
         if not _HEX64_RE.fullmatch(self.logical_key):
             raise ValueError("logical_key must be 64 lowercase hexadecimal characters.")
         expected = _compute_logical_key(
             tenant_id=self.tenant_id,
             component_type=self.component_type,
             normalized_source=self.normalized_source,
+            registry_source=self.registry_source,
         )
         if self.logical_key != expected:
             raise ValueError("logical_key does not match identity fields.")
@@ -155,6 +174,7 @@ def build_component_identity(
     tenant_id: str,
     component_type: ComponentType,
     source: str,
+    registry_source: str | None = None,
 ) -> ComponentIdentity:
     """Build a validated, version-independent ComponentIdentity."""
     if not isinstance(tenant_id, str) or not tenant_id.strip():
@@ -162,12 +182,23 @@ def build_component_identity(
     if not isinstance(component_type, ComponentType):
         raise IdentityError("Unsupported component_type.")
 
+    normalized_registry: str | None = None
+    if registry_source is not None:
+        if component_type not in {ComponentType.NPM_PACKAGE, ComponentType.PYPI_PACKAGE}:
+            raise IdentityError("registry_source is only supported for npm and PyPI packages.")
+        if not isinstance(registry_source, str) or not registry_source.strip():
+            raise IdentityError("registry_source must be a non-empty string when provided.")
+        normalized_registry = _sanitize_url(
+            registry_source.strip(), lowercase_scheme_host=True
+        )
+
     clean_tenant = tenant_id.strip()
     normalized_source, display_source = normalize_source(source, component_type)
     logical_key = _compute_logical_key(
         tenant_id=clean_tenant,
         component_type=component_type,
         normalized_source=normalized_source,
+        registry_source=normalized_registry,
     )
     return ComponentIdentity(
         logical_key=logical_key,
@@ -175,4 +206,5 @@ def build_component_identity(
         component_type=component_type,
         normalized_source=normalized_source,
         display_source=display_source,
+        registry_source=normalized_registry,
     )
