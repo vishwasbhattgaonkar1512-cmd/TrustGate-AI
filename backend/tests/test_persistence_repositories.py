@@ -346,3 +346,93 @@ def test_assessment_evidence_decision_and_material_change_repositories() -> None
     )
     assert isinstance(mc, MaterialChangeModel)
     assert s_mc.committed == 0
+
+
+def test_baseline_activation_and_audit_hash_chain() -> None:
+    from trustgate.persistence.models_db import (
+        AuditEventModel,
+        BaselineModel,
+        DecisionModel,
+    )
+    from trustgate.persistence.repositories import (
+        AuditEventRepository,
+        BaselineRepository,
+    )
+
+    t1 = uuid.uuid4()
+    comp_id = uuid.uuid4()
+    ver_id = uuid.uuid4()
+    dec_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+
+    ver = ComponentVersionModel(
+        id=ver_id,
+        tenant_id=t1,
+        component_id=comp_id,
+        fingerprint="a" * 64,
+        canonical_version="1.0.0",
+        snapshot={"tools": []},
+    )
+    dec = DecisionModel(
+        id=dec_id,
+        tenant_id=t1,
+        component_id=comp_id,
+        assessment_id=uuid.uuid4(),
+        verdict="ALLOW",
+        rule_id="POL-001",
+        reason="Approved",
+        evidence_refs=[],
+    )
+    user = UserModel(id=user_id, tenant_id=t1, email="rev@example.com", role="reviewer")
+    prev_baseline = BaselineModel(
+        id=uuid.uuid4(),
+        tenant_id=t1,
+        component_id=comp_id,
+        component_version_id=uuid.uuid4(),
+        decision_id=uuid.uuid4(),
+        approved_by=user_id,
+        fingerprint="b" * 64,
+        is_active=True,
+    )
+
+    s_base = _FakeSession(results=[[ver], [dec], [user], [prev_baseline]])
+    new_b = BaselineRepository(s_base).approve_and_activate_baseline(  # type: ignore[arg-type]
+        tenant_id=t1,
+        component_id=comp_id,
+        component_version_id=ver_id,
+        decision_id=dec_id,
+        approved_by=user_id,
+        fingerprint="a" * 64,
+    )
+    assert prev_baseline.is_active is False
+    assert prev_baseline.superseded_at is not None
+    assert new_b.is_active is True
+    assert s_base.committed == 0
+
+    # Audit genesis + chained event
+    assert not hasattr(AuditEventRepository, "update_event")
+    assert not hasattr(AuditEventRepository, "delete_event")
+    tenant = TenantModel(id=t1, slug="logiclabs", name="LogicLabs")
+    s_audit1 = _FakeSession(results=[[tenant], []])
+    ev1 = AuditEventRepository(s_audit1).append_event(  # type: ignore[arg-type]
+        tenant_id=t1,
+        event_type="baseline.approved",
+        payload={"token": "SECRET_999", "baseline_id": str(new_b.id)},
+        actor_id=user_id,
+    )
+    assert isinstance(ev1, AuditEventModel)
+    assert ev1.seq == 1
+    assert ev1.prev_hash is None
+    assert "SECRET_999" not in str(ev1.payload)
+    assert "FOR UPDATE" in s_audit1.executed_sql[0].upper()
+
+    s_audit2 = _FakeSession(results=[[tenant], [ev1]])
+    ev2 = AuditEventRepository(s_audit2).append_event(  # type: ignore[arg-type]
+        tenant_id=t1,
+        event_type="component.updated",
+        payload={"ok": True},
+    )
+    assert ev2.seq == 2
+    assert ev2.prev_hash == ev1.event_hash
+    assert ev2.event_hash != ev1.event_hash
+    assert s_audit2.committed == 0

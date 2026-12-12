@@ -6,6 +6,8 @@ from trustgate.persistence.repositories.assessments import (
     EvidenceRepository,
     MaterialChangeRepository,
 )
+from trustgate.persistence.repositories.audit import AuditEventRepository
+from trustgate.persistence.repositories.baselines import BaselineRepository
 from trustgate.persistence.repositories.components import (
     ComponentRepository,
     ComponentVersionRepository,
@@ -18,6 +20,8 @@ from trustgate.persistence.repositories.tenants import (
 
 __all__ = [
     "AssessmentRepository",
+    "AuditEventRepository",
+    "BaselineRepository",
     "ComponentRepository",
     "ComponentVersionRepository",
     "DecisionRepository",
