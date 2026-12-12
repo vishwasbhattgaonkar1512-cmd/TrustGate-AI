@@ -1,0 +1,249 @@
+"""Unit tests for A07.3.1 Tenant, User, Component, and Version repositories."""
+
+import uuid
+from typing import Any
+
+import pytest
+
+from trustgate.persistence.models_db import (
+    ComponentModel,
+    ComponentVersionModel,
+    TenantModel,
+    UserModel,
+)
+from trustgate.persistence.repositories.components import (
+    ComponentRepository,
+    ComponentVersionRepository,
+)
+from trustgate.persistence.repositories.tenants import (
+    RepositoryError,
+    TenantRepository,
+    UserRepository,
+)
+
+
+class _FakeScalars:
+    def __init__(self, items: list[Any]) -> None:
+        self._items = items
+
+    def all(self) -> list[Any]:
+        return self._items
+
+
+class _FakeResult:
+    def __init__(self, items: list[Any]) -> None:
+        self._items = items
+
+    def scalar_one_or_none(self) -> Any:
+        return self._items[0] if self._items else None
+
+    def scalars(self) -> _FakeScalars:
+        return _FakeScalars(self._items)
+
+
+class _FakeSavepoint:
+    def __init__(self, session: "_FakeSession") -> None:
+        self._session = session
+
+    def __enter__(self) -> "_FakeSavepoint":
+        self._session.savepoints_entered += 1
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
+        self._session.savepoints_exited += 1
+
+
+class _FakeSession:
+    """In-memory fake SQLAlchemy Session verifying tenant scoping and no hidden commits."""
+
+    def __init__(
+        self,
+        *,
+        results: list[list[Any]] | None = None,
+        fail_flush_exc: Exception | None = None,
+    ) -> None:
+        self.added: list[Any] = []
+        self.flushed = 0
+        self.committed = 0
+        self.rolled_back = 0
+        self.savepoints_entered = 0
+        self.savepoints_exited = 0
+        self.fail_flush_exc = fail_flush_exc
+        self.executed_sql: list[str] = []
+        self._results = list(results or [])
+
+    def begin_nested(self) -> _FakeSavepoint:
+        return _FakeSavepoint(self)
+
+    def add(self, obj: Any) -> None:
+        if getattr(obj, "id", None) is None:
+            obj.id = uuid.uuid4()
+        self.added.append(obj)
+
+    def flush(self) -> None:
+        self.flushed += 1
+        if self.fail_flush_exc is not None:
+            raise self.fail_flush_exc
+
+    def commit(self) -> None:
+        self.committed += 1
+
+    def rollback(self) -> None:
+        self.rolled_back += 1
+
+    def execute(self, stmt: Any) -> _FakeResult:
+        self.executed_sql.append(str(stmt))
+        items = self._results.pop(0) if self._results else []
+        return _FakeResult(items)
+
+
+def test_tenant_and_user_repositories_no_hidden_commits() -> None:
+    session = _FakeSession(results=[[], []])
+    t_repo = TenantRepository(session)  # type: ignore[arg-type]
+    tenant = t_repo.create_tenant(slug="logiclabs", name="LogicLabs")
+    assert isinstance(tenant, TenantModel)
+    assert session.flushed == 1
+    assert session.committed == 0
+    assert session.rolled_back == 0
+
+    u_repo = UserRepository(session)  # type: ignore[arg-type]
+    user = u_repo.create_user(tenant_id=tenant.id, email="vishwas@example.com", role="admin")
+    assert isinstance(user, UserModel)
+    assert user.tenant_id == tenant.id
+
+    session2 = _FakeSession(results=[[user]])
+    found = UserRepository(session2).get_user_by_email(  # type: ignore[arg-type]
+        tenant_id=tenant.id, email="vishwas@example.com"
+    )
+    assert found is user
+    assert "users.tenant_id" in session2.executed_sql[0]
+
+
+def test_component_get_or_create_list_and_tenant_isolation() -> None:
+    t1 = uuid.uuid4()
+    t2 = uuid.uuid4()
+    existing = ComponentModel(
+        id=uuid.uuid4(),
+        tenant_id=t1,
+        component_key="a" * 64,
+        component_type="PYPI_PACKAGE",
+        display_source="fastapi",
+    )
+
+    s_create = _FakeSession(results=[[]])
+    comp, created = ComponentRepository(s_create).get_or_create_component(  # type: ignore[arg-type]
+        tenant_id=t1,
+        component_key="a" * 64,
+        component_type="PYPI_PACKAGE",
+        display_source="fastapi",
+    )
+    assert created is True
+    assert comp.tenant_id == t1
+    assert s_create.committed == 0
+
+    s_existing = _FakeSession(results=[[existing]])
+    comp2, created2 = ComponentRepository(s_existing).get_or_create_component(  # type: ignore[arg-type]
+        tenant_id=t1,
+        component_key="a" * 64,
+        component_type="PYPI_PACKAGE",
+        display_source="fastapi",
+    )
+    assert created2 is False
+    assert comp2 is existing
+
+    s_other_tenant = _FakeSession(results=[[]])
+    assert (
+        ComponentRepository(s_other_tenant).get_component(  # type: ignore[arg-type]
+            tenant_id=t2, component_id=existing.id
+        )
+        is None
+    )
+    assert "components.tenant_id" in s_other_tenant.executed_sql[0]
+
+
+def test_component_version_registration_duplicate_fp_and_wrong_tenant_rejection() -> None:
+    t1 = uuid.uuid4()
+    comp = ComponentModel(
+        id=uuid.uuid4(),
+        tenant_id=t1,
+        component_key="b" * 64,
+        component_type="MCP_SERVER",
+        display_source="FilesystemServer",
+    )
+    ver = ComponentVersionModel(
+        id=uuid.uuid4(),
+        tenant_id=t1,
+        component_id=comp.id,
+        fingerprint="c" * 64,
+        canonical_version="1.0.0",
+        snapshot={"tools": []},
+    )
+
+    # Wrong tenant -> Component not found
+    s_wrong = _FakeSession(results=[[]])
+    with pytest.raises(RepositoryError, match="Component not found"):
+        ComponentVersionRepository(s_wrong).create_version(  # type: ignore[arg-type]
+            tenant_id=uuid.uuid4(),
+            component_id=comp.id,
+            fingerprint="c" * 64,
+            canonical_version="1.0.0",
+            snapshot={"tools": []},
+        )
+
+    # Duplicate fingerprint returns existing (created=False)
+    s_dup = _FakeSession(results=[[comp], [ver]])
+    v_out, created = ComponentVersionRepository(s_dup).create_version(  # type: ignore[arg-type]
+        tenant_id=t1,
+        component_id=comp.id,
+        fingerprint="c" * 64,
+        canonical_version="1.0.0",
+        snapshot={"tools": []},
+    )
+    assert created is False
+    assert v_out is ver
+
+    # set_current_version binds current_version_id when tenant+component match
+    s_bind = _FakeSession(results=[[comp], [ver]])
+    updated = ComponentVersionRepository(s_bind).set_current_version(  # type: ignore[arg-type]
+        tenant_id=t1, component_id=comp.id, version_id=ver.id
+    )
+    assert updated.current_version_id == ver.id
+    assert s_bind.committed == 0
+
+
+def test_savepoint_recovery_and_unrelated_integrity_error_reraised() -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    t1 = uuid.uuid4()
+    existing = ComponentModel(
+        id=uuid.uuid4(),
+        tenant_id=t1,
+        component_key="d" * 64,
+        component_type="PYPI_PACKAGE",
+        display_source="httpx",
+    )
+    conflict = IntegrityError("INSERT", {}, Exception("uq_components_tenant_key"))
+
+    s_recover = _FakeSession(results=[[], [existing]], fail_flush_exc=conflict)
+    comp, created = ComponentRepository(s_recover).get_or_create_component(  # type: ignore[arg-type]
+        tenant_id=t1,
+        component_key="d" * 64,
+        component_type="PYPI_PACKAGE",
+        display_source="httpx",
+    )
+    assert created is False
+    assert comp is existing
+    assert s_recover.savepoints_entered == 1
+    assert s_recover.savepoints_exited == 1
+    assert s_recover.committed == 0
+    assert s_recover.rolled_back == 0
+
+    s_reraises = _FakeSession(results=[[], []], fail_flush_exc=conflict)
+    with pytest.raises(IntegrityError):
+        ComponentRepository(s_reraises).get_or_create_component(  # type: ignore[arg-type]
+            tenant_id=t1,
+            component_key="d" * 64,
+            component_type="PYPI_PACKAGE",
+            display_source="httpx",
+        )
+    assert s_reraises.savepoints_exited == 1
