@@ -6,9 +6,11 @@ from collections.abc import Awaitable, Callable
 from fastapi import FastAPI, Request, Response
 
 from trustgate.api.errors import register_exception_handlers
+from trustgate.api.routes.audit import router as audit_router
 from trustgate.api.routes.auth import router as auth_router
 from trustgate.api.routes.components import assessments_router, components_router
 from trustgate.api.routes.health import router as health_router
+from trustgate.api.routes.reviews import router as reviews_router
 from trustgate.core.config import get_settings
 from trustgate.core.logging import configure_logging, request_id_ctx
 
@@ -39,6 +41,8 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(components_router)
     app.include_router(assessments_router)
+    app.include_router(reviews_router)
+    app.include_router(audit_router)
     return app
 
 
