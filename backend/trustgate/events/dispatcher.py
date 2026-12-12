@@ -10,15 +10,32 @@ import logging
 import uuid
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from datetime import datetime
+from typing import Any
 
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from trustgate.persistence.models_db import DomainEventModel
 from trustgate.persistence.repositories import DomainEventRepository
 
 logger = logging.getLogger(__name__)
 
-EventHandler = Callable[[DomainEventModel], None]
+
+class OutboxEvent(BaseModel):
+    """Immutable, detached-safe snapshot of a DomainEventModel."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    id: uuid.UUID
+    tenant_id: uuid.UUID
+    event_type: str
+    aggregate_type: str
+    aggregate_id: uuid.UUID
+    payload: dict[str, Any]
+    created_at: datetime | None = None
+
+
+EventHandler = Callable[[OutboxEvent], None]
 
 
 class OutboxDispatchError(RuntimeError):
@@ -48,16 +65,29 @@ class OutboxDispatcher:
             events = DomainEventRepository(session).list_pending(
                 tenant_id=tenant_id, limit=limit
             )
-            pending = [(ev.id, ev.event_type, ev) for ev in events]
+            pending = [
+                OutboxEvent(
+                    id=ev.id,
+                    tenant_id=ev.tenant_id,
+                    event_type=ev.event_type,
+                    aggregate_type=ev.aggregate_type,
+                    aggregate_id=ev.aggregate_id,
+                    payload=dict(ev.payload),
+                    created_at=ev.created_at,
+                )
+                for ev in events
+            ]
 
-        for event_id, event_type, event_obj in pending:
-            handler = self._handlers.get(event_type)
+        for event_dto in pending:
+            handler = self._handlers.get(event_dto.event_type)
             if handler is None:
-                raise OutboxDispatchError(f"Unsupported domain event type: {event_type}")
-            handler(event_obj)
+                raise OutboxDispatchError(
+                    f"Unsupported domain event type: {event_dto.event_type}"
+                )
+            handler(event_dto)
             with session_factory() as session:
                 DomainEventRepository(session).mark_published(
-                    tenant_id=tenant_id, event_id=event_id
+                    tenant_id=tenant_id, event_id=event_dto.id
                 )
             dispatched += 1
         return dispatched
