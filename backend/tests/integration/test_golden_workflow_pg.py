@@ -168,6 +168,7 @@ def test_golden_workflow_end_to_end(pg_engine) -> None:  # noqa: F811
             session=s, tenant_id=t1_id, component_id=reg1.component_id
         )
         assert len(changes) >= 1
+        assert "repo:write" in str(changes[0]["changes"])
 
     # Stage C: Developer RBAC rejection via API, then Reviewer approval + idempotency + rollback
     dev_tok = create_access_token(
@@ -267,8 +268,10 @@ def test_golden_workflow_end_to_end(pg_engine) -> None:  # noqa: F811
         detail = get_assessment_detail(
             session=s, tenant_id=t1_id, assessment_id=reg2.assessment_id
         )
-        assert len(detail["evidence"]) >= 1
-        assert len(detail["decisions"]) >= 1
+        assert detail["status"] == "COMPLETED"
+        verdicts = {d["verdict"] for d in detail["decisions"]}
+        assert "REVIEW" in verdicts
+        assert "ALLOW" in verdicts
 
         # Tenant isolation
         with pytest.raises(HTTPException) as exc:
