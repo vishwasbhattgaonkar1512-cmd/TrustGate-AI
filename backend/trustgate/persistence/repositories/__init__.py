@@ -12,6 +12,9 @@ from trustgate.persistence.repositories.components import (
     ComponentRepository,
     ComponentVersionRepository,
 )
+from trustgate.persistence.repositories.idempotency import IdempotencyRepository
+from trustgate.persistence.repositories.jobs import JobRepository
+from trustgate.persistence.repositories.outbox import DomainEventRepository
 from trustgate.persistence.repositories.tenants import (
     RepositoryError,
     TenantRepository,
@@ -25,7 +28,10 @@ __all__ = [
     "ComponentRepository",
     "ComponentVersionRepository",
     "DecisionRepository",
+    "DomainEventRepository",
     "EvidenceRepository",
+    "IdempotencyRepository",
+    "JobRepository",
     "MaterialChangeRepository",
     "RepositoryError",
     "TenantRepository",

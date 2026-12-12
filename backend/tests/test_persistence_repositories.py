@@ -92,7 +92,9 @@ class _FakeSession:
         self.rolled_back += 1
 
     def execute(self, stmt: Any) -> _FakeResult:
-        self.executed_sql.append(str(stmt))
+        from sqlalchemy.dialects import postgresql
+
+        self.executed_sql.append(str(stmt.compile(dialect=postgresql.dialect())))
         items = self._results.pop(0) if self._results else []
         return _FakeResult(items)
 
@@ -436,3 +438,108 @@ def test_baseline_activation_and_audit_hash_chain() -> None:
     assert ev2.prev_hash == ev1.event_hash
     assert ev2.event_hash != ev1.event_hash
     assert s_audit2.committed == 0
+
+
+def test_outbox_jobs_and_idempotency_repositories() -> None:
+    from trustgate.persistence.models_db import (
+        DomainEventModel,
+        IdempotencyKeyModel,
+        JobModel,
+    )
+    from trustgate.persistence.repositories import (
+        DomainEventRepository,
+        IdempotencyRepository,
+        JobRepository,
+    )
+
+    t1 = uuid.uuid4()
+    agg_id = uuid.uuid4()
+
+    # Outbox
+    s_out = _FakeSession(results=[[]])
+    ev = DomainEventRepository(s_out).enqueue_event(  # type: ignore[arg-type]
+        tenant_id=t1,
+        event_type="assessment.completed",
+        aggregate_type="assessment",
+        aggregate_id=agg_id,
+        payload={"status": "DONE"},
+    )
+    assert isinstance(ev, DomainEventModel)
+    assert ev.published_at is None
+    assert s_out.committed == 0
+
+    s_pub = _FakeSession(results=[[ev]])
+    pub = DomainEventRepository(s_pub).mark_published(  # type: ignore[arg-type]
+        tenant_id=t1, event_id=ev.id
+    )
+    assert pub.published_at is not None
+
+    # Jobs: enqueue, claim (SKIP LOCKED), retry, complete
+    s_job_new = _FakeSession(results=[[]])
+    job, created = JobRepository(s_job_new).enqueue_job(  # type: ignore[arg-type]
+        tenant_id=t1, job_type="assess_component", payload={"id": "1"}, dedup_key="k1"
+    )
+    assert created is True
+    assert isinstance(job, JobModel)
+
+    s_claim = _FakeSession(results=[[job]])
+    claimed = JobRepository(s_claim).claim_next_job(  # type: ignore[arg-type]
+        tenant_id=t1, lease_seconds=30
+    )
+    assert claimed is job
+    assert claimed.status == "RUNNING"
+    assert claimed.attempts == 1
+    assert claimed.lease_expires_at is not None
+    assert "SKIP LOCKED" in s_claim.executed_sql[0].upper()
+
+    s_fail = _FakeSession(results=[[job]])
+    retried = JobRepository(s_fail).mark_failed(  # type: ignore[arg-type]
+        tenant_id=t1, job_id=job.id, expected_attempts=1
+    )
+    assert retried is job
+    fail_sql = s_fail.executed_sql[0].upper()
+    assert "UPDATE JOBS" in fail_sql
+    assert "JOBS.TENANT_ID" in fail_sql
+    assert "JOBS.STATUS" in fail_sql
+    assert "JOBS.ATTEMPTS" in fail_sql
+    assert "RETURNING" in fail_sql
+
+    # Stale worker with expected_attempts=1 gets 0 rows -> rejected for both complete and fail
+    s_stale_comp = _FakeSession(results=[[]])
+    with pytest.raises(RepositoryError, match="Stale worker"):
+        JobRepository(s_stale_comp).mark_completed(  # type: ignore[arg-type]
+            tenant_id=t1, job_id=job.id, expected_attempts=1
+        )
+    assert "UPDATE JOBS" in s_stale_comp.executed_sql[0].upper()
+    assert "RETURNING" in s_stale_comp.executed_sql[0].upper()
+
+    s_stale_fail = _FakeSession(results=[[]])
+    with pytest.raises(RepositoryError, match="Stale worker"):
+        JobRepository(s_stale_fail).mark_failed(  # type: ignore[arg-type]
+            tenant_id=t1, job_id=job.id, expected_attempts=1
+        )
+    assert "UPDATE JOBS" in s_stale_fail.executed_sql[0].upper()
+
+    s_comp = _FakeSession(results=[[job]])
+    completed = JobRepository(s_comp).mark_completed(  # type: ignore[arg-type]
+        tenant_id=t1, job_id=job.id, expected_attempts=2
+    )
+    assert completed is job
+    comp_sql = s_comp.executed_sql[0].upper()
+    assert "UPDATE JOBS" in comp_sql
+    assert "JOBS.ATTEMPTS" in comp_sql
+    assert "RETURNING" in comp_sql
+
+    # Idempotency: reserve, replay, conflict
+    s_idem = _FakeSession(results=[[]])
+    rec, idem_created = IdempotencyRepository(s_idem).reserve_key(  # type: ignore[arg-type]
+        tenant_id=t1, key="req-1", endpoint="/api/components", request_hash="h" * 64
+    )
+    assert idem_created is True
+    assert isinstance(rec, IdempotencyKeyModel)
+
+    s_idem_conflict = _FakeSession(results=[[rec]])
+    with pytest.raises(RepositoryError, match="different request payload"):
+        IdempotencyRepository(s_idem_conflict).reserve_key(  # type: ignore[arg-type]
+            tenant_id=t1, key="req-1", endpoint="/api/components", request_hash="x" * 64
+        )
