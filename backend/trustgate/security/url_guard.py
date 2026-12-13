@@ -23,21 +23,29 @@ class ValidatedTarget:
     resolved_ip: str
 
 
+_CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
+
+
 def validate_ip_address(raw_ip: str) -> str:
-    """Reject loopback, private, link-local, multicast, reserved, and metadata IPs."""
+    """Reject loopback, private, link-local, multicast, reserved, CGNAT, and metadata IPs."""
     if raw_ip in _METADATA_IPS:
         raise SSRFError("Target IP is a forbidden cloud metadata address.")
     try:
         ip_obj = ipaddress.ip_address(raw_ip)
     except ValueError as exc:
         raise SSRFError("Invalid IP address.") from exc
+    # Unwrap IPv4-mapped IPv6 addresses so CGNAT/private checks apply uniformly.
+    check_ip = getattr(ip_obj, "ipv4_mapped", None) or ip_obj
+    # Explicitly block RFC 6598 CGNAT shared address space (100.64.0.0/10).
+    if isinstance(check_ip, ipaddress.IPv4Address) and check_ip in _CGNAT_NETWORK:
+        raise SSRFError("Target IP is in the forbidden CGNAT shared address range.")
     if (
-        ip_obj.is_private
-        or ip_obj.is_loopback
-        or ip_obj.is_link_local
-        or ip_obj.is_multicast
-        or ip_obj.is_reserved
-        or ip_obj.is_unspecified
+        check_ip.is_private
+        or check_ip.is_loopback
+        or check_ip.is_link_local
+        or check_ip.is_multicast
+        or check_ip.is_reserved
+        or check_ip.is_unspecified
     ):
         raise SSRFError("Target IP is in a forbidden non-public range.")
     return str(ip_obj)
