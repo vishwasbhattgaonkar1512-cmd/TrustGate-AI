@@ -334,6 +334,84 @@ class Migration:
     statements: tuple[str, ...]
 
 
+_PROJECT_IMPORTS_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS projects (
+        id UUID PRIMARY KEY,
+        tenant_id UUID NOT NULL REFERENCES tenants(id),
+        name TEXT NOT NULL,
+        slug TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT uq_projects_tenant_slug UNIQUE (tenant_id, slug),
+        CONSTRAINT uq_projects_tenant_id UNIQUE (tenant_id, id)
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS project_imports (
+        id UUID PRIMARY KEY,
+        tenant_id UUID NOT NULL REFERENCES tenants(id),
+        project_id UUID NOT NULL,
+        archive_sha256 CHAR(64) NOT NULL,
+        processing_state TEXT NOT NULL,
+        result_status TEXT,
+        file_inventory JSONB NOT NULL DEFAULT '[]'::jsonb,
+        warnings JSONB NOT NULL DEFAULT '[]'::jsonb,
+        failure_reason TEXT,
+        created_by UUID NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        completed_at TIMESTAMPTZ,
+        CONSTRAINT uq_project_imports_tenant_id UNIQUE (tenant_id, id),
+        CONSTRAINT fk_project_imports_project
+            FOREIGN KEY (tenant_id, project_id) REFERENCES projects(tenant_id, id),
+        CONSTRAINT fk_project_imports_creator
+            FOREIGN KEY (tenant_id, created_by) REFERENCES users(tenant_id, id),
+        CONSTRAINT ck_project_imports_state CHECK (
+            processing_state IN ('QUEUED', 'RUNNING', 'COMPLETED', 'FAILED')
+        ),
+        CONSTRAINT ck_project_imports_result CHECK (
+            (processing_state IN ('QUEUED', 'RUNNING') AND result_status IS NULL)
+            OR (processing_state IN ('COMPLETED', 'FAILED')
+                AND result_status IN ('COMPLETE', 'PARTIAL', 'FAILED'))
+        )
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS dependency_edges (
+        id UUID PRIMARY KEY,
+        tenant_id UUID NOT NULL REFERENCES tenants(id),
+        project_import_id UUID NOT NULL,
+        source_component_id UUID NOT NULL,
+        target_component_id UUID NOT NULL,
+        source_version_id UUID,
+        target_version_id UUID,
+        relationship_type TEXT NOT NULL,
+        scope TEXT NOT NULL DEFAULT 'default',
+        source_file TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT fk_dep_edges_import
+            FOREIGN KEY (tenant_id, project_import_id) REFERENCES project_imports(tenant_id, id),
+        CONSTRAINT fk_dep_edges_src_comp
+            FOREIGN KEY (tenant_id, source_component_id) REFERENCES components(tenant_id, id),
+        CONSTRAINT fk_dep_edges_tgt_comp
+            FOREIGN KEY (tenant_id, target_component_id) REFERENCES components(tenant_id, id),
+        CONSTRAINT fk_dep_edges_src_ver
+            FOREIGN KEY (tenant_id, source_version_id)
+            REFERENCES component_versions(tenant_id, id),
+        CONSTRAINT fk_dep_edges_tgt_ver
+            FOREIGN KEY (tenant_id, target_version_id)
+            REFERENCES component_versions(tenant_id, id)
+    );
+    """,
+    (
+        "CREATE INDEX IF NOT EXISTS ix_project_imports_tenant_project "
+        "ON project_imports (tenant_id, project_id);"
+    ),
+    (
+        "CREATE INDEX IF NOT EXISTS ix_dep_edges_tenant_import "
+        "ON dependency_edges (tenant_id, project_import_id);"
+    ),
+)
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(
         version="0001",
@@ -344,6 +422,11 @@ MIGRATIONS: tuple[Migration, ...] = (
         version="0002",
         name="add_user_password_hash",
         statements=("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;",),
+    ),
+    Migration(
+        version="0003",
+        name="add_project_imports",
+        statements=_PROJECT_IMPORTS_STATEMENTS,
     ),
 )
 

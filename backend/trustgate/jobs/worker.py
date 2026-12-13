@@ -52,23 +52,35 @@ class AssessmentWorker:
             payload = dict(job.payload)
 
         try:
-            if job_type != "run_assessment":
-                raise ValueError(f"Unsupported job_type: {job_type}")
-            input_data = AssessmentPipelineInput(**payload)
-            if input_data.tenant_id != tenant_id:
-                raise ValueError("Job payload tenant_id mismatch.")
+            if job_type == "run_project_import":
+                from trustgate.services.import_service import run_project_import_job
 
-            with self._session_factory() as session:
-                existing = AssessmentRepository(session).get_assessment(
-                    tenant_id=tenant_id, assessment_id=input_data.assessment_id
-                )
-                already_done = existing is not None and existing.status == "COMPLETED"
-
-            if not already_done:
-                self._pipeline_runner(
-                    input_data=input_data,
+                payload_tid = uuid.UUID(str(payload["tenant_id"]))
+                if payload_tid != tenant_id:
+                    raise ValueError("Job payload tenant_id mismatch.")
+                run_project_import_job(
+                    tenant_id=tenant_id,
+                    import_id=uuid.UUID(str(payload["import_id"])),
                     session_factory=self._session_factory,
                 )
+            elif job_type == "run_assessment":
+                input_data = AssessmentPipelineInput(**payload)
+                if input_data.tenant_id != tenant_id:
+                    raise ValueError("Job payload tenant_id mismatch.")
+
+                with self._session_factory() as session:
+                    existing = AssessmentRepository(session).get_assessment(
+                        tenant_id=tenant_id, assessment_id=input_data.assessment_id
+                    )
+                    already_done = existing is not None and existing.status == "COMPLETED"
+
+                if not already_done:
+                    self._pipeline_runner(
+                        input_data=input_data,
+                        session_factory=self._session_factory,
+                    )
+            else:
+                raise ValueError(f"Unsupported job_type: {job_type}")
 
             with self._session_factory() as session:
                 JobRepository(session).mark_completed(

@@ -37,8 +37,12 @@ EXPECTED_TABLES = {
 
 def test_exactly_13_governance_tables_registered() -> None:
     configure_mappers()
-    assert set(Base.metadata.tables.keys()) == EXPECTED_TABLES
-    assert len(Base.metadata.tables) == 13
+    expected = EXPECTED_TABLES | {"projects", "project_imports", "dependency_edges"}
+    assert set(Base.metadata.tables.keys()) == expected
+    assert len(Base.metadata.tables) == 16
+    assert {"projects", "project_imports", "dependency_edges"}.issubset(
+        set(Base.metadata.tables.keys())
+    )
 
 
 def test_all_tenant_owned_tables_have_tenant_id_and_uuid_pk_and_tz_timestamps() -> None:

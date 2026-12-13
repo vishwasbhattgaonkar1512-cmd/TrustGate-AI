@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     jwt_secret_key: str = ""
     jwt_algorithm: str = "HS256"
     cors_origins: str = ""
+    import_staging_dir: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",
