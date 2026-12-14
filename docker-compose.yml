@@ -1,0 +1,79 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-trustgate}
+      POSTGRES_USER: ${POSTGRES_USER:-trustgate}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-trustgate} -d ${POSTGRES_DB:-trustgate}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - backend/.env
+    command:
+      - python
+      - -c
+      - "from trustgate.persistence.db import get_engine; from trustgate.persistence.migrations import run_migrations; run_migrations(get_engine())"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - backend/.env
+    environment:
+      IMPORT_STAGING_DIR: /var/lib/trustgate/imports
+    ports:
+      - "8000:8000"
+    volumes:
+      - import_staging:/var/lib/trustgate/imports
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - backend/.env
+    environment:
+      IMPORT_STAGING_DIR: /var/lib/trustgate/imports
+    command:
+      - python
+      - -c
+      - "from trustgate.persistence.db import get_session_factory; from trustgate.jobs.worker import AssessmentWorker; AssessmentWorker(session_factory=get_session_factory()).run_forever(tenant_ids=[])"
+    volumes:
+      - import_staging:/var/lib/trustgate/imports
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  import_staging:
