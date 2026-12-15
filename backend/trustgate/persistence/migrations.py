@@ -15,7 +15,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
 MIGRATION_ADVISORY_LOCK_KEY = 84729104213
 
@@ -553,9 +553,85 @@ def build_audit_role_privilege_sql(runtime_role: str) -> tuple[str, str]:
     return revoke_sql, grant_sql
 
 
+IMMUTABLE_TABLES: tuple[str, ...] = (
+    "audit_events",
+    "policy_versions",
+    "evidence_snapshots",
+    "decisions",
+    "material_changes",
+)
+
+MUTABLE_TABLES: tuple[str, ...] = (
+    "tenants",
+    "users",
+    "components",
+    "component_versions",
+    "assessments",
+    "baselines",
+    "jobs",
+    "domain_events",
+    "idempotency_keys",
+    "projects",
+    "project_imports",
+    "dependency_edges",
+)
+
+ALL_APP_TABLES: tuple[str, ...] = IMMUTABLE_TABLES + MUTABLE_TABLES
+
+
+def build_runtime_role_privilege_sql(runtime_role: str) -> list[str]:
+    """Return idempotent least-privilege REVOKE/GRANT statements for runtime_role."""
+    if not _ROLE_IDENT_RE.fullmatch(runtime_role):
+        raise MigrationError("Invalid PostgreSQL role identifier.")
+
+    statements: list[str] = []
+    for table in (*ALL_APP_TABLES, "schema_migrations"):
+        statements.append(f"REVOKE ALL ON TABLE {table} FROM {runtime_role};")
+    for table in IMMUTABLE_TABLES:
+        statements.append(f"GRANT SELECT, INSERT ON TABLE {table} TO {runtime_role};")
+    for table in MUTABLE_TABLES:
+        statements.append(f"GRANT SELECT, INSERT, UPDATE ON TABLE {table} TO {runtime_role};")
+    return statements
+
+
+def _apply_privileges_on_connection(
+    conn: Connection,
+    *,
+    statements: list[str],
+    expected: set[str],
+) -> None:
+    rows = conn.execute(
+        text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+    ).fetchall()
+    existing = {row[0] for row in rows}
+    missing = sorted(expected - existing)
+    if missing:
+        raise MigrationError(f"Missing expected tables for privilege grant: {missing}")
+    for stmt in statements:
+        conn.execute(text(stmt))
+
+
+def apply_runtime_role_privileges(
+    target: Engine | Connection,
+    runtime_role: str = "trustgate_app",
+) -> None:
+    """Atomically apply least-privilege grants for runtime_role using migrator connection."""
+    statements = build_runtime_role_privilege_sql(runtime_role)
+    expected = set(ALL_APP_TABLES) | {"schema_migrations"}
+    if isinstance(target, Connection):
+        tx_ctx = target.begin_nested() if target.in_transaction() else target.begin()
+        with tx_ctx:
+            _apply_privileges_on_connection(target, statements=statements, expected=expected)
+        return
+    with target.begin() as conn:
+        _apply_privileges_on_connection(conn, statements=statements, expected=expected)
+
+
 def run_migrations(
     engine: Engine,
     migrations: Sequence[Migration] = MIGRATIONS,
+    *,
+    runtime_role: str | None = "trustgate_app",
 ) -> list[str]:
     """Apply pending migrations under a PostgreSQL session-level advisory lock."""
     validated = validate_migrations(migrations)
@@ -586,6 +662,8 @@ def run_migrations(
                         {"version": mig.version, "name": mig.name},
                     )
                 applied_now.append(mig.version)
+            if runtime_role is not None:
+                apply_runtime_role_privileges(conn, runtime_role=runtime_role)
         finally:
             try:
                 conn.rollback()

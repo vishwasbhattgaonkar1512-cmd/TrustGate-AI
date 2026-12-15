@@ -125,7 +125,7 @@ def test_advisory_lock_skip_applied_and_rollback_on_failure() -> None:
         Migration("0001", "init", ("CREATE TABLE t1 (id INT)",)),
         Migration("0002", "second", ("CREATE TABLE t2 (id INT)",)),
     )
-    applied = run_migrations(engine, migrations=migs)  # type: ignore[arg-type]
+    applied = run_migrations(engine, migrations=migs, runtime_role=None)  # type: ignore[arg-type]
     assert applied == ["0002"]
     assert any("pg_advisory_lock" in s for s in conn.executed)
     assert any("pg_advisory_unlock" in s for s in conn.executed)

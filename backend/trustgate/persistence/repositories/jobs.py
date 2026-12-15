@@ -89,6 +89,19 @@ class JobRepository:
             raise RepositoryError("lease_seconds must be positive.")
 
         now = datetime.now(UTC)
+        expire_stmt = (
+            update(JobModel)
+            .where(
+                JobModel.tenant_id == tenant_id,
+                JobModel.status == "RUNNING",
+                JobModel.attempts >= JobModel.max_attempts,
+                JobModel.lease_expires_at.is_not(None),
+                JobModel.lease_expires_at < now,
+            )
+            .values(status="FAILED", lease_expires_at=None)
+        )
+        self._session.execute(expire_stmt)
+
         stmt = (
             select(JobModel)
             .where(

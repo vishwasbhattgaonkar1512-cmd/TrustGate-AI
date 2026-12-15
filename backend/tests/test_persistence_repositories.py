@@ -482,7 +482,7 @@ def test_outbox_jobs_and_idempotency_repositories() -> None:
     assert created is True
     assert isinstance(job, JobModel)
 
-    s_claim = _FakeSession(results=[[job]])
+    s_claim = _FakeSession(results=[[], [job]])
     claimed = JobRepository(s_claim).claim_next_job(  # type: ignore[arg-type]
         tenant_id=t1, lease_seconds=30
     )
@@ -490,7 +490,7 @@ def test_outbox_jobs_and_idempotency_repositories() -> None:
     assert claimed.status == "RUNNING"
     assert claimed.attempts == 1
     assert claimed.lease_expires_at is not None
-    assert "SKIP LOCKED" in s_claim.executed_sql[0].upper()
+    assert "SKIP LOCKED" in s_claim.executed_sql[1].upper()
 
     s_fail = _FakeSession(results=[[job]])
     retried = JobRepository(s_fail).mark_failed(  # type: ignore[arg-type]

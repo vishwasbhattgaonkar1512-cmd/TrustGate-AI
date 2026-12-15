@@ -35,6 +35,11 @@ class TenantRepository:
         stmt = select(TenantModel).where(TenantModel.slug == slug)
         return self._session.execute(stmt).scalar_one_or_none()
 
+    def list_tenant_ids(self) -> list[uuid.UUID]:
+        """Return all tenant IDs ordered by creation time (read-only)."""
+        stmt = select(TenantModel.id).order_by(TenantModel.created_at.asc())
+        return list(self._session.execute(stmt).scalars().all())
+
 
 class UserRepository:
     """Tenant-scoped user repository (no password/JWT logic)."""

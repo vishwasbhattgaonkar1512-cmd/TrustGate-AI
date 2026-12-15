@@ -131,5 +131,44 @@ class AssessmentWorker:
     ) -> None:
         """Poll until stop_event is set."""
         while not stop_event.is_set():
-            self.run_once(tenant_ids=tenant_ids_provider())
-            stop_event.wait(timeout=poll_interval_seconds)
+            processed = 0
+            try:
+                tenant_ids = tenant_ids_provider()
+                if tenant_ids:
+                    processed = self.run_once(tenant_ids=tenant_ids)
+                    if processed > 0:
+                        logger.info(
+                            "Processed %d job(s) across %d tenant(s)", processed, len(tenant_ids)
+                        )
+            except Exception as exc:
+                logger.warning("Worker poll cycle failed: %s", type(exc).__name__)
+            if processed == 0:
+                stop_event.wait(timeout=poll_interval_seconds)
+
+
+def run_worker_loop(
+    *,
+    session_factory: Callable[[], AbstractContextManager[Session]],
+    stop_event: threading.Event,
+    poll_interval_seconds: float = 1.0,
+    lease_seconds: int = 60,
+) -> None:
+    """Poll all tenants and process jobs until stop_event is set."""
+    from trustgate.persistence.repositories.tenants import TenantRepository
+
+    def _list_tenants() -> Sequence[uuid.UUID]:
+        with session_factory() as session:
+            return TenantRepository(session).list_tenant_ids()
+
+    worker = AssessmentWorker(session_factory=session_factory, lease_seconds=lease_seconds)
+    logger.info(
+        "Starting worker polling loop (poll_interval=%.2fs, lease=%ds)",
+        poll_interval_seconds,
+        lease_seconds,
+    )
+    worker.run_forever(
+        tenant_ids_provider=_list_tenants,
+        stop_event=stop_event,
+        poll_interval_seconds=poll_interval_seconds,
+    )
+    logger.info("Worker polling loop stopped")

@@ -132,10 +132,10 @@ def test_worker_retry_backoff_and_completed_assessment_guard() -> None:
 
     # 1. claim -> 2. check assessment (already COMPLETED) -> 3. mark_completed -> 4. next claim None
     sessions = [
-        _FakeSession([[job]]),
+        _FakeSession([[], [job]]),
         _FakeSession([[completed_assess]]),
         _FakeSession([[job]]),
-        _FakeSession([[]]),
+        _FakeSession([[], []]),
     ]
     worker = AssessmentWorker(
         session_factory=_make_factory(sessions),
