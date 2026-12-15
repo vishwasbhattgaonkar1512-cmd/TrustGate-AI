@@ -148,9 +148,7 @@ def evaluate_policy(
                     PolicyFinding(
                         rule_id="MANDATORY_EVIDENCE_UNVERIFIED",
                         verdict=DecisionVerdict.REVIEW,
-                        reason=(
-                            f"Mandatory evidence '{kind}' has status {block.status.value}."
-                        ),
+                        reason=(f"Mandatory evidence '{kind}' has status {block.status.value}."),
                         evidence_refs=(ref,),
                     )
                 )
@@ -269,9 +267,7 @@ def evaluate_policy(
             final_verdict = f.verdict
 
     rule_ids = tuple(dict.fromkeys(f.rule_id for f in sorted_findings))
-    all_refs = tuple(
-        sorted({ref for f in sorted_findings for ref in f.evidence_refs})
-    )
+    all_refs = tuple(sorted({ref for f in sorted_findings for ref in f.evidence_refs}))
     explanation = (
         "All mandatory evidence verified; no policy risks detected."
         if not sorted_findings

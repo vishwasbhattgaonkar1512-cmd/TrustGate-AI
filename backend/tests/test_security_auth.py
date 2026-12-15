@@ -135,9 +135,7 @@ def test_jwt_secret_minimum_32_bytes_boundary() -> None:
             decode_access_token("dummy.jwt.token", secret_key=bad_secret)
 
     # 32 ASCII bytes accepted
-    tok = create_access_token(
-        user_id=uid, tenant_id=tid, role=Role.DEVELOPER, secret_key="a" * 32
-    )
+    tok = create_access_token(user_id=uid, tenant_id=tid, role=Role.DEVELOPER, secret_key="a" * 32)
     assert decode_access_token(tok, secret_key="a" * 32).user_id == uid
 
     # 16 2-byte UTF-8 chars == 32 bytes accepted

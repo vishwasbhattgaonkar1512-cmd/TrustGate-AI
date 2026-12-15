@@ -20,17 +20,13 @@ class ProjectRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def create_project(
-        self, *, tenant_id: uuid.UUID, name: str, slug: str
-    ) -> ProjectModel:
+    def create_project(self, *, tenant_id: uuid.UUID, name: str, slug: str) -> ProjectModel:
         proj = ProjectModel(tenant_id=tenant_id, name=name, slug=slug)
         self._session.add(proj)
         self._session.flush()
         return proj
 
-    def get_project(
-        self, *, tenant_id: uuid.UUID, project_id: uuid.UUID
-    ) -> ProjectModel | None:
+    def get_project(self, *, tenant_id: uuid.UUID, project_id: uuid.UUID) -> ProjectModel | None:
         return self._session.execute(
             select(ProjectModel).where(
                 ProjectModel.tenant_id == tenant_id,

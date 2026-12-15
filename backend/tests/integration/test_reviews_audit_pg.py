@@ -30,9 +30,7 @@ pytestmark = pytest.mark.integration
 def test_pg_review_approve_atomic_baseline_audit_outbox(pg_engine) -> None:  # noqa: F811
     SessionLocal = sessionmaker(bind=pg_engine, expire_on_commit=False)
     with SessionLocal.begin() as s:
-        t = TenantRepository(s).create_tenant(
-            slug=f"p93-{uuid.uuid4().hex[:8]}", name="P93 Tenant"
-        )
+        t = TenantRepository(s).create_tenant(slug=f"p93-{uuid.uuid4().hex[:8]}", name="P93 Tenant")
         dev = UserRepository(s).create_user(
             tenant_id=t.id, email=f"d-{uuid.uuid4().hex[:8]}@t.io", role="developer"
         )
@@ -107,9 +105,7 @@ def test_pg_review_decision_rollback_and_conflict(pg_engine) -> None:  # noqa: F
             session=s,
             tenant_id=t1_id,
             actor_id=u1_id,
-            req=RegisterComponentRequest(
-                component_type=ComponentType.PYPI_PACKAGE, source="httpx"
-            ),
+            req=RegisterComponentRequest(component_type=ComponentType.PYPI_PACKAGE, source="httpx"),
         )
 
     with pytest.raises(RuntimeError, match="abort"):

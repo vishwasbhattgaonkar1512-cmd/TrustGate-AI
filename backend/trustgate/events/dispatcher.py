@@ -62,9 +62,7 @@ class OutboxDispatcher:
         """Dispatch pending outbox events for tenant_id and mark published."""
         dispatched = 0
         with session_factory() as session:
-            events = DomainEventRepository(session).list_pending(
-                tenant_id=tenant_id, limit=limit
-            )
+            events = DomainEventRepository(session).list_pending(tenant_id=tenant_id, limit=limit)
             pending = [
                 OutboxEvent(
                     id=ev.id,
@@ -81,9 +79,7 @@ class OutboxDispatcher:
         for event_dto in pending:
             handler = self._handlers.get(event_dto.event_type)
             if handler is None:
-                raise OutboxDispatchError(
-                    f"Unsupported domain event type: {event_dto.event_type}"
-                )
+                raise OutboxDispatchError(f"Unsupported domain event type: {event_dto.event_type}")
             handler(event_dto)
             with session_factory() as session:
                 DomainEventRepository(session).mark_published(

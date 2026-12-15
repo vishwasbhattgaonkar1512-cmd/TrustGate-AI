@@ -224,9 +224,9 @@ def test_review_decision_success_idempotency_and_conflict() -> None:
         req_hash = hash_canonical_bytes(
             canonicalise_bytes(
                 redact_secrets(
-                    ReviewDecisionRequest(
-                        decision="APPROVE", reason="Verified safe"
-                    ).model_dump(mode="json")
+                    ReviewDecisionRequest(decision="APPROVE", reason="Verified safe").model_dump(
+                        mode="json"
+                    )
                 )
             )
         ).digest

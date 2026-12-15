@@ -548,9 +548,7 @@ def build_audit_role_privilege_sql(runtime_role: str) -> tuple[str, str]:
     """Return REVOKE/GRANT statements restricting runtime_role on audit_events."""
     if not _ROLE_IDENT_RE.fullmatch(runtime_role):
         raise MigrationError("Invalid PostgreSQL role identifier.")
-    revoke_sql = (
-        f"REVOKE UPDATE, DELETE, TRUNCATE ON TABLE audit_events FROM {runtime_role};"
-    )
+    revoke_sql = f"REVOKE UPDATE, DELETE, TRUNCATE ON TABLE audit_events FROM {runtime_role};"
     grant_sql = f"GRANT SELECT, INSERT ON TABLE audit_events TO {runtime_role};"
     return revoke_sql, grant_sql
 
@@ -583,8 +581,7 @@ def run_migrations(
                         conn.execute(text(stmt))
                     conn.execute(
                         text(
-                            "INSERT INTO schema_migrations (version, name) "
-                            "VALUES (:version, :name)"
+                            "INSERT INTO schema_migrations (version, name) VALUES (:version, :name)"
                         ),
                         {"version": mig.version, "name": mig.name},
                     )

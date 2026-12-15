@@ -190,9 +190,7 @@ def test_dns_failures_and_mixed_answers_rejected(monkeypatch: pytest.MonkeyPatch
         "::ffff:100.64.0.1",
     ],
 )
-def test_cgnat_addresses_and_dns_rejected(
-    cgnat_ip: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_cgnat_addresses_and_dns_rejected(cgnat_ip: str, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(SSRFError):
         validate_ip_address(cgnat_ip)
 

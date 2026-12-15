@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 from sqlalchemy.orm import sessionmaker
 
-from tests.integration.test_postgres_persistence import pg_engine  # noqa: F401
 from trustgate.core.config import get_settings
 from trustgate.jobs.worker import AssessmentWorker
 from trustgate.persistence.repositories import TenantRepository, UserRepository
@@ -18,6 +17,7 @@ from trustgate.services.import_service import (
     get_project_import_status,
 )
 
+pytest_plugins = ("tests.integration.test_postgres_persistence",)
 pytestmark = pytest.mark.integration
 
 
@@ -30,7 +30,9 @@ def _zip_bytes(items: list[tuple[str, bytes]]) -> bytes:
 
 
 def test_pg_project_import_worker_complete_and_empty_partial(
-    pg_engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+    pg_engine,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,  # noqa: F811
 ) -> None:
     monkeypatch.setenv("IMPORT_STAGING_DIR", str(tmp_path))
     get_settings.cache_clear()
@@ -104,7 +106,9 @@ def test_pg_project_import_worker_complete_and_empty_partial(
 
 
 def test_pg_e2e_fastapi_upload_worker_and_status_api(
-    pg_engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch  # noqa: F811
+    pg_engine,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,  # noqa: F811
 ) -> None:
     from fastapi.testclient import TestClient
 

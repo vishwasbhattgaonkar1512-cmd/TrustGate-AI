@@ -114,9 +114,7 @@ def _canonicalise_value(
         finally:
             seen.remove(obj_id)
 
-    raise CanonicalisationError(
-        f"Unsupported type for canonicalisation: {type(value).__name__}"
-    )
+    raise CanonicalisationError(f"Unsupported type for canonicalisation: {type(value).__name__}")
 
 
 def canonicalise_json(

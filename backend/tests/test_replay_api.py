@@ -129,9 +129,7 @@ def test_replay_versioned_and_legacy_and_404() -> None:
     app.dependency_overrides[get_settings] = lambda: Settings(jwt_secret_key=TEST_SECRET)
     try:
         client = TestClient(app)
-        sess = _FakeSession(
-            [[assess], [ver], [pol], [sys_dec, hum_dec], [], [bl], [bl]]
-        )
+        sess = _FakeSession([[assess], [ver], [pol], [sys_dec, hum_dec], [], [bl], [bl]])
         app.dependency_overrides[get_db_session] = lambda: sess
         r_ok = client.get(
             f"/api/assessments/{assess_id}/replay",

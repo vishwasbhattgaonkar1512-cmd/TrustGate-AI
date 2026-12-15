@@ -21,9 +21,7 @@ router = APIRouter(prefix="/api/reviews", tags=["reviews"])
 
 @router.get("")
 def get_reviews(
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_roles(Role.REVIEWER, Role.ADMIN))
-    ],
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_roles(Role.REVIEWER, Role.ADMIN))],
     session: Annotated[Session, Depends(get_db_session)],
 ) -> list[dict[str, Any]]:
     """List tenant-scoped reviews (reviewer/admin only)."""
@@ -34,9 +32,7 @@ def get_reviews(
 def post_review_decision(
     review_id: uuid.UUID,
     body: ReviewDecisionRequest,
-    principal: Annotated[
-        AuthenticatedPrincipal, Depends(require_roles(Role.REVIEWER, Role.ADMIN))
-    ],
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_roles(Role.REVIEWER, Role.ADMIN))],
     session: Annotated[Session, Depends(get_db_session)],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> ReviewDecisionResponse:

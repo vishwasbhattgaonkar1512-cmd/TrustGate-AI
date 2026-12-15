@@ -188,9 +188,7 @@ def build_component_identity(
             raise IdentityError("registry_source is only supported for npm and PyPI packages.")
         if not isinstance(registry_source, str) or not registry_source.strip():
             raise IdentityError("registry_source must be a non-empty string when provided.")
-        normalized_registry = _sanitize_url(
-            registry_source.strip(), lowercase_scheme_host=True
-        )
+        normalized_registry = _sanitize_url(registry_source.strip(), lowercase_scheme_host=True)
 
     clean_tenant = tenant_id.strip()
     normalized_source, display_source = normalize_source(source, component_type)

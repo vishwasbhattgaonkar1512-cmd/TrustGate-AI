@@ -324,9 +324,7 @@ class AuditEventModel(Base):
     """Append-only per-tenant hash-chained audit log (INSERT/SELECT only at runtime)."""
 
     __tablename__ = "audit_events"
-    __table_args__ = (
-        UniqueConstraint("tenant_id", "seq", name="uq_audit_events_tenant_seq"),
-    )
+    __table_args__ = (UniqueConstraint("tenant_id", "seq", name="uq_audit_events_tenant_seq"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     tenant_id: Mapped[uuid.UUID] = mapped_column(
@@ -347,9 +345,7 @@ class DomainEventModel(Base):
     """Transactional outbox table for at-least-once event delivery."""
 
     __tablename__ = "domain_events"
-    __table_args__ = (
-        Index("ix_domain_events_unpublished", "published_at", "created_at"),
-    )
+    __table_args__ = (Index("ix_domain_events_unpublished", "published_at", "created_at"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     tenant_id: Mapped[uuid.UUID] = mapped_column(
@@ -413,7 +409,6 @@ class IdempotencyKeyModel(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
-
 
 
 class ProjectModel(Base):

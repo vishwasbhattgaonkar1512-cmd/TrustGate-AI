@@ -70,9 +70,7 @@ def test_server_launch_endpoint_and_ordered_args_changes() -> None:
     ).servers[0]
     m = parse_mcp_manifest({"tools": [_tool()]})
 
-    diff = compute_semantic_diff(
-        prev_config=c1, curr_config=c2, prev_manifest=m, curr_manifest=m
-    )
+    diff = compute_semantic_diff(prev_config=c1, curr_config=c2, prev_manifest=m, curr_manifest=m)
     assert diff.overall_materiality == MaterialityLevel.CRITICAL
     assert diff.reassessment_scope == ReassessmentScope.FULL_REASSESSMENT
     assert "server_identity_and_transport" in diff.affected_axes
@@ -107,12 +105,8 @@ def test_verification_completeness_precedence_and_output_schema() -> None:
 
     m_ok = parse_mcp_manifest({"tools": [_tool()]})
     m_partial = parse_mcp_manifest({"tools": [_tool()], "nextCursor": "p2"})
-    p_failed = PermissionDerivationResult(
-        permissions=(), contract_coverage=EvidenceStatus.FAILED
-    )
-    p_unknown = PermissionDerivationResult(
-        permissions=(), contract_coverage=EvidenceStatus.UNKNOWN
-    )
+    p_failed = PermissionDerivationResult(permissions=(), contract_coverage=EvidenceStatus.FAILED)
+    p_unknown = PermissionDerivationResult(permissions=(), contract_coverage=EvidenceStatus.UNKNOWN)
 
     diff_failed = compute_semantic_diff(
         prev_manifest=m_partial,

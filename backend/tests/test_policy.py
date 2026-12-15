@@ -102,17 +102,13 @@ def test_cvss_thresholds(score: float, expected_verdict: DecisionVerdict) -> Non
 def test_missing_or_invalid_cvss_triggers_review() -> None:
     ev_missing = _ev(data={"vulns": [{"id": "CVE-1"}]})
     assert (
-        evaluate_policy(
-            component_type=ComponentType.GIT_REPO, evidence_blocks=[ev_missing]
-        ).verdict
+        evaluate_policy(component_type=ComponentType.GIT_REPO, evidence_blocks=[ev_missing]).verdict
         == DecisionVerdict.REVIEW
     )
 
     ev_invalid = _ev(data={"vulns": [{"id": "CVE-2", "cvss_score": 11.5}]})
     assert (
-        evaluate_policy(
-            component_type=ComponentType.GIT_REPO, evidence_blocks=[ev_invalid]
-        ).verdict
+        evaluate_policy(component_type=ComponentType.GIT_REPO, evidence_blocks=[ev_invalid]).verdict
         == DecisionVerdict.REVIEW
     )
 

@@ -59,9 +59,7 @@ def _parse_server_declaration(
     has_command = "command" in raw and raw["command"] is not None
     has_url = "url" in raw and raw["url"] is not None
     if has_command == has_url:
-        raise McpParseError(
-            "Server declaration must specify exactly one of 'command' or 'url'."
-        )
+        raise McpParseError("Server declaration must specify exactly one of 'command' or 'url'.")
 
     try:
         identity = build_component_identity(

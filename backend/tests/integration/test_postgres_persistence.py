@@ -70,8 +70,7 @@ def test_pg_migrations_catalog_and_append_only_triggers(pg_engine) -> None:
             row[0]
             for row in conn.execute(
                 text(
-                    "SELECT table_name FROM information_schema.tables "
-                    "WHERE table_schema = 'public'"
+                    "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
                 )
             ).fetchall()
         }
@@ -234,12 +233,8 @@ def test_pg_jobs_skip_locked_fencing_and_idempotency(pg_engine) -> None:
         c2 = JobRepository(s2).claim_next_job(tenant_id=t_id, lease_seconds=30)
         assert c2 is not None and c2.attempts == 2
         with pytest.raises(RepositoryError, match="Stale worker"):
-            JobRepository(s2).mark_completed(
-                tenant_id=t_id, job_id=j_id, expected_attempts=1
-            )
-        done = JobRepository(s2).mark_completed(
-            tenant_id=t_id, job_id=j_id, expected_attempts=2
-        )
+            JobRepository(s2).mark_completed(tenant_id=t_id, job_id=j_id, expected_attempts=1)
+        done = JobRepository(s2).mark_completed(tenant_id=t_id, job_id=j_id, expected_attempts=2)
         assert done.status == "COMPLETED"
 
 
@@ -385,9 +380,7 @@ def test_pg_concurrent_baseline_activation_preserves_single_active(pg_engine) ->
         d1_id = d1.id
         d2_id = d2.id
 
-    def _activate(
-        barrier: threading.Barrier, ver_id: uuid.UUID, dec_id: uuid.UUID, fp: str
-    ) -> str:
+    def _activate(barrier: threading.Barrier, ver_id: uuid.UUID, dec_id: uuid.UUID, fp: str) -> str:
         try:
             with SessionLocal.begin() as s:
                 barrier.wait()

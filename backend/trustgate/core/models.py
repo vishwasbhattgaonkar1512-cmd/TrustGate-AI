@@ -98,7 +98,5 @@ class EvidenceBlock(BaseModel):
         """Require an explanation when evidence status is UNKNOWN or FAILED."""
         if self.status in {EvidenceStatus.UNKNOWN, EvidenceStatus.FAILED}:
             if not self.reason or not self.reason.strip():
-                raise ValueError(
-                    f"reason is required when evidence status is {self.status.value}."
-                )
+                raise ValueError(f"reason is required when evidence status is {self.status.value}.")
         return self

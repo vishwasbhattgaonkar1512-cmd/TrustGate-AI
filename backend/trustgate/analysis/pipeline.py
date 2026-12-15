@@ -227,14 +227,10 @@ def run_assessment(
         )
         if input_data.component_type == ComponentType.PYPI_PACKAGE:
             pypi = pypi_adapter or PyPIAdapter()
-            evidence_blocks.append(
-                pypi.fetch(package_name=identity.normalized_source, version=ver)
-            )
+            evidence_blocks.append(pypi.fetch(package_name=identity.normalized_source, version=ver))
         else:
             npm = npm_adapter or NpmAdapter()
-            evidence_blocks.append(
-                npm.fetch(package_name=identity.normalized_source, version=ver)
-            )
+            evidence_blocks.append(npm.fetch(package_name=identity.normalized_source, version=ver))
     elif input_data.component_type == ComponentType.GIT_REPO:
         osv = osv_adapter or OSVAdapter()
         evidence_blocks.append(

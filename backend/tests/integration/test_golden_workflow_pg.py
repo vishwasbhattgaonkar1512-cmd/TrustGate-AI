@@ -164,12 +164,8 @@ def test_golden_workflow_end_to_end(pg_engine) -> None:  # noqa: F811
         )
         assert active_bl is not None
         assert active_bl.id == dec1.baseline_id
-        changes = list_component_changes(
-            session=s, tenant_id=t1_id, component_id=reg1.component_id
-        )
-        reg2_changes = [
-            c for c in changes if c["assessment_id"] == str(reg2.assessment_id)
-        ]
+        changes = list_component_changes(session=s, tenant_id=t1_id, component_id=reg1.component_id)
+        reg2_changes = [c for c in changes if c["assessment_id"] == str(reg2.assessment_id)]
         assert len(reg2_changes) == 1
         assert "repo:write" in str(reg2_changes[0]["changes"])
 
@@ -244,9 +240,7 @@ def test_golden_workflow_end_to_end(pg_engine) -> None:  # noqa: F811
     )
 
     with SessionLocal() as s:
-        assert (
-            s.scalar(select(func.count()).where(ComponentVersionModel.tenant_id == t1_id)) == 2
-        )
+        assert s.scalar(select(func.count()).where(ComponentVersionModel.tenant_id == t1_id)) == 2
         assert s.scalar(select(func.count()).where(AssessmentModel.tenant_id == t1_id)) == 2
         assert (
             s.scalar(
@@ -268,9 +262,7 @@ def test_golden_workflow_end_to_end(pg_engine) -> None:  # noqa: F811
             session=s, tenant_id=t1_id, component_id=reg1.component_id
         )
         assert passport["active_baseline"]["id"] == str(dec2.baseline_id)
-        detail = get_assessment_detail(
-            session=s, tenant_id=t1_id, assessment_id=reg2.assessment_id
-        )
+        detail = get_assessment_detail(session=s, tenant_id=t1_id, assessment_id=reg2.assessment_id)
         assert detail["status"] == "COMPLETED"
         verdicts = {d["verdict"] for d in detail["decisions"]}
         assert "REVIEW" in verdicts
