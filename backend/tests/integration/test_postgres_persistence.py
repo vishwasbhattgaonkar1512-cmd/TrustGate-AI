@@ -76,7 +76,7 @@ def test_pg_migrations_catalog_and_append_only_triggers(pg_engine) -> None:
             ).fetchall()
         }
         assert "schema_migrations" in tables
-        assert len(tables - {"schema_migrations"}) == 16
+        assert len(tables - {"schema_migrations"}) == 17
 
         idx_exists = conn.execute(
             text(

@@ -37,9 +37,14 @@ EXPECTED_TABLES = {
 
 def test_exactly_13_governance_tables_registered() -> None:
     configure_mappers()
-    expected = EXPECTED_TABLES | {"projects", "project_imports", "dependency_edges"}
+    expected = EXPECTED_TABLES | {
+        "projects",
+        "project_imports",
+        "dependency_edges",
+        "policy_versions",
+    }
     assert set(Base.metadata.tables.keys()) == expected
-    assert len(Base.metadata.tables) == 16
+    assert len(Base.metadata.tables) == 17
     assert {"projects", "project_imports", "dependency_edges"}.issubset(
         set(Base.metadata.tables.keys())
     )

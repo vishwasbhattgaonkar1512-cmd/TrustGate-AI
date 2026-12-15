@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from trustgate.api.deps import get_current_principal
@@ -21,15 +21,23 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 def get_db_session(
+    request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> Iterator[Session]:
-    """Yield a SQLAlchemy Session for request-scoped database operations."""
-    engine = create_db_engine(settings.database_url)
-    factory = create_session_factory(engine)
+    """Yield a SQLAlchemy Session from the application-scoped session factory."""
+    factory = getattr(request.app.state, "db_session_factory", None)
+    if factory is None and settings.database_url:
+        engine = create_db_engine(settings.database_url)
+        factory = create_session_factory(engine)
+        request.app.state.db_engine = engine
+        request.app.state.db_session_factory = factory
     if factory is None:
         raise AuthenticationError("Database is not configured.")
     with factory() as session:
-        yield session
+        try:
+            yield session
+        finally:
+            session.close()
 
 
 @router.post("/login", response_model=TokenResponse)

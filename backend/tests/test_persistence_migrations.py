@@ -81,7 +81,7 @@ class _FakeEngine:
 
 def test_migration_registry_and_initial_ddl_contents() -> None:
     validated = validate_migrations(MIGRATIONS)
-    assert [m.version for m in validated] == ["0001", "0002", "0003"]
+    assert [m.version for m in validated] == ["0001", "0002", "0003", "0004"]
     assert "ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;" in "\n".join(
         validated[1].statements
     )
@@ -173,4 +173,4 @@ def test_postgres_integration_migrations_and_append_only() -> None:
                 "WHERE table_schema = 'public' AND table_name != 'schema_migrations'"
             )
         ).scalar_one()
-        assert count == 16
+        assert count == 17

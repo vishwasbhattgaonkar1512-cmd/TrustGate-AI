@@ -1,7 +1,8 @@
 """FastAPI application entry point."""
 
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 
@@ -14,6 +15,23 @@ from trustgate.api.routes.imports import router as imports_router
 from trustgate.api.routes.reviews import router as reviews_router
 from trustgate.core.config import get_settings
 from trustgate.core.logging import configure_logging, request_id_ctx
+from trustgate.persistence.db import create_db_engine, create_session_factory
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Manage application-scoped SQLAlchemy engine and session factory lifecycle."""
+    settings = get_settings()
+    engine = create_db_engine(settings.database_url)
+    app.state.db_engine = engine
+    app.state.db_session_factory = create_session_factory(engine)
+    try:
+        yield
+    finally:
+        if getattr(app.state, "db_engine", None) is not None:
+            app.state.db_engine.dispose()
+            app.state.db_engine = None
+            app.state.db_session_factory = None
 
 
 def create_app() -> FastAPI:
@@ -21,7 +39,7 @@ def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level)
 
-    app = FastAPI(title=settings.app_name)
+    app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
     @app.middleware("http")
     async def request_id_middleware(

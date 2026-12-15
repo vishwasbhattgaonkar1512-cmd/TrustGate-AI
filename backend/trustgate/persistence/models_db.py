@@ -157,6 +157,9 @@ class AssessmentModel(Base):
     )
     component_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     component_version_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    policy_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("policy_versions.id", ondelete="RESTRICT"), nullable=True
+    )
     status: Mapped[str] = mapped_column(String(64), nullable=False)
     stage: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
@@ -468,6 +471,30 @@ class DependencyEdgeModel(Base):
     relationship_type: Mapped[str] = mapped_column(String(64), nullable=False)
     scope: Mapped[str] = mapped_column(String(64), nullable=False, default="default")
     source_file: Mapped[str] = mapped_column(String(512), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
+class PolicyVersionModel(Base):
+    __tablename__ = "policy_versions"
+    __table_args__ = (UniqueConstraint("tenant_id", "id", name="uq_policy_versions_tenant_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    policy_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    version_tag: Mapped[str] = mapped_column(String(64), nullable=False)
+    policy_scope: Mapped[str] = mapped_column(String(32), nullable=False)
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=True
+    )
+    ruleset_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    ruleset_snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    canonical_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    evaluator_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    evaluator_build_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )

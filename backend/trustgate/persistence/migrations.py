@@ -412,6 +412,95 @@ _PROJECT_IMPORTS_STATEMENTS: tuple[str, ...] = (
     ),
 )
 
+_POLICY_VERSIONS_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS policy_versions (
+        id UUID PRIMARY KEY,
+        policy_key TEXT NOT NULL,
+        version_tag TEXT NOT NULL,
+        policy_scope TEXT NOT NULL,
+        tenant_id UUID REFERENCES tenants(id) ON DELETE RESTRICT,
+        ruleset_hash CHAR(64) NOT NULL,
+        ruleset_snapshot JSONB NOT NULL,
+        canonical_version TEXT NOT NULL,
+        evaluator_version TEXT NOT NULL,
+        evaluator_build_hash CHAR(64) NOT NULL,
+        created_by UUID REFERENCES users(id) ON DELETE RESTRICT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT uq_policy_versions_tenant_id UNIQUE (tenant_id, id),
+        CONSTRAINT ck_policy_versions_scope_tenant CHECK (
+            (policy_scope = 'system' AND tenant_id IS NULL)
+            OR (policy_scope = 'tenant' AND tenant_id IS NOT NULL)
+        )
+    );
+    """,
+    """
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_policy_versions_system
+        ON policy_versions (policy_key, version_tag)
+        WHERE policy_scope = 'system';
+    """,
+    """
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_policy_versions_tenant
+        ON policy_versions (tenant_id, policy_key, version_tag)
+        WHERE policy_scope = 'tenant';
+    """,
+    """
+    CREATE OR REPLACE FUNCTION prevent_policy_versions_mutation()
+    RETURNS TRIGGER AS $$
+    BEGIN
+        RAISE EXCEPTION 'policy_versions is immutable';
+    END;
+    $$ LANGUAGE plpgsql;
+    """,
+    "DROP TRIGGER IF EXISTS trg_policy_versions_row_immutable ON policy_versions;",
+    """
+    CREATE TRIGGER trg_policy_versions_row_immutable
+        BEFORE UPDATE OR DELETE ON policy_versions
+        FOR EACH ROW EXECUTE FUNCTION prevent_policy_versions_mutation();
+    """,
+    "DROP TRIGGER IF EXISTS trg_policy_versions_stmt_immutable ON policy_versions;",
+    """
+    CREATE TRIGGER trg_policy_versions_stmt_immutable
+        BEFORE TRUNCATE ON policy_versions
+        FOR EACH STATEMENT EXECUTE FUNCTION prevent_policy_versions_mutation();
+    """,
+    """
+    ALTER TABLE assessments
+        ADD COLUMN IF NOT EXISTS policy_version_id UUID
+        REFERENCES policy_versions(id) ON DELETE RESTRICT;
+    """,
+    """
+    CREATE OR REPLACE FUNCTION enforce_assessment_policy_tenant_scope()
+    RETURNS TRIGGER AS $$
+    DECLARE
+        v_scope TEXT;
+        v_tenant UUID;
+    BEGIN
+        IF NEW.policy_version_id IS NULL THEN
+            RETURN NEW;
+        END IF;
+        SELECT policy_scope, tenant_id INTO v_scope, v_tenant
+        FROM policy_versions
+        WHERE id = NEW.policy_version_id
+        FOR KEY SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'Referenced policy_version_id does not exist';
+        END IF;
+        IF v_scope = 'tenant' AND v_tenant IS DISTINCT FROM NEW.tenant_id THEN
+            RAISE EXCEPTION 'Cross-tenant policy_version_id reference forbidden';
+        END IF;
+        RETURN NEW;
+    END;
+    $$ LANGUAGE plpgsql;
+    """,
+    "DROP TRIGGER IF EXISTS trg_assessments_policy_tenant_scope ON assessments;",
+    """
+    CREATE TRIGGER trg_assessments_policy_tenant_scope
+        AFTER INSERT OR UPDATE ON assessments
+        FOR EACH ROW EXECUTE FUNCTION enforce_assessment_policy_tenant_scope();
+    """,
+)
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(
         version="0001",
@@ -427,6 +516,11 @@ MIGRATIONS: tuple[Migration, ...] = (
         version="0003",
         name="add_project_imports",
         statements=_PROJECT_IMPORTS_STATEMENTS,
+    ),
+    Migration(
+        version="0004",
+        name="add_policy_versions",
+        statements=_POLICY_VERSIONS_STATEMENTS,
     ),
 )
 

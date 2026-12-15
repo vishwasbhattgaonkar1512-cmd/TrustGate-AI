@@ -22,6 +22,7 @@ from trustgate.services.component_service import (
     register_component,
 )
 from trustgate.services.passport_service import get_component_passport
+from trustgate.services.replay_service import get_assessment_replay
 
 components_router = APIRouter(prefix="/api/components", tags=["components"])
 assessments_router = APIRouter(prefix="/api/assessments", tags=["assessments"])
@@ -113,5 +114,17 @@ def get_assessment(
 ) -> dict[str, Any]:
     """Retrieve a tenant-scoped assessment with evidence and decisions."""
     return get_assessment_detail(
+        session=session, tenant_id=principal.tenant_id, assessment_id=assessment_id
+    )
+
+
+@assessments_router.get("/{assessment_id}/replay")
+def replay_assessment(
+    assessment_id: uuid.UUID,
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> dict[str, Any]:
+    """Retrieve read-only historical trust decision replay."""
+    return get_assessment_replay(
         session=session, tenant_id=principal.tenant_id, assessment_id=assessment_id
     )
