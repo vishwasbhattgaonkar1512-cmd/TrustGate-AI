@@ -1,0 +1,19 @@
+# Secrets - never commit
+.env
+*.env.*
+!.env.example
+
+# Dependencies and environments
+node_modules/
+.venv/
+venv/
+
+# OS and editor files
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+
+# Temporary and log files
+*.tmp
+*.log
