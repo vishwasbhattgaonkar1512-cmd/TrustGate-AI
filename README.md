@@ -25,9 +25,6 @@ D:\LogicLab\
     └── reference\      ← the frozen API contract and the open decisions
 ```
 
-The backend is owned by Vishwas and lives elsewhere; the frontend is built
-against the frozen 12-endpoint API contract documented in
-`docs/reference/README.md`.
 
 ---
 

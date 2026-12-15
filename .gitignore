@@ -1,19 +1,55 @@
-# Secrets - never commit
-.env
-*.env.*
-!.env.example
+# Virtual environments
+**/.venv/
+**/venv/
 
-# Dependencies and environments
-node_modules/
-.venv/
-venv/
+# Python cache & bytecode
+**/__pycache__/
+**/*.pyc
 
-# OS and editor files
-Thumbs.db
-.DS_Store
-.vscode/
-.idea/
+# Testing & linting caches
+**/.pytest_cache/
+**/.ruff_cache/
+**/.coverage
+**/htmlcov/
 
-# Temporary and log files
-*.tmp
-*.log
+# Environment files & secrets
+**/.env
+**/.env.*
+!**/.env.example
+
+# Frontend / Node
+**/node_modules/
+
+# Logs & build artefacts
+**/*.log
+**/dist/
+**/build/
+.venv-py311-backup-*/
+
+# Virtual environments
+**/.venv/
+**/venv/
+
+# Python cache & bytecode
+**/__pycache__/
+**/*.pyc
+
+# Testing & linting caches
+**/.pytest_cache/
+**/.ruff_cache/
+**/.coverage
+**/htmlcov/
+
+# Environment files & secrets
+**/.env
+**/.env.*
+!**/.env.example
+
+# Frontend / Node
+**/node_modules/
+
+# Logs & build artefacts
+**/*.log
+**/dist/
+**/build/
+.venv-py311-backup-*/
