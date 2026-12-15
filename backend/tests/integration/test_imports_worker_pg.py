@@ -213,3 +213,72 @@ def test_pg_e2e_fastapi_upload_worker_and_status_api(
         )
     finally:
         app.dependency_overrides.clear()
+
+
+def test_pg_e2e_invalid_archive_rejected_cleanly(
+    pg_engine,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from trustgate.api.main import app
+    from trustgate.api.routes.auth import get_db_session
+    from trustgate.core.config import Settings
+    from trustgate.security.auth import Role, create_access_token
+
+    monkeypatch.setenv("IMPORT_STAGING_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    SessionLocal = sessionmaker(bind=pg_engine, expire_on_commit=False)
+
+    with SessionLocal.begin() as session:
+        t1 = TenantRepository(session).create_tenant(
+            slug=f"imp-inv-{uuid.uuid4().hex[:8]}", name="Invalid Zip Tenant"
+        )
+        u1 = UserRepository(session).create_user(
+            tenant_id=t1.id, email=f"u1-{uuid.uuid4().hex[:8]}@t.io", role="developer"
+        )
+        t1_id, u1_id = t1.id, u1.id
+
+    secret = "t" * 40
+    tok1 = create_access_token(
+        user_id=u1_id, tenant_id=t1_id, role=Role.DEVELOPER, secret_key=secret
+    )
+
+    def _override_db():
+        with SessionLocal.begin() as session:
+            yield session
+
+    app.dependency_overrides[get_db_session] = _override_db
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        jwt_secret_key=secret, import_staging_dir=str(tmp_path)
+    )
+    try:
+        client = TestClient(app)
+        r_bad = client.post(
+            "/api/projects/imports",
+            data={"project_name": "Bad Zip"},
+            files={"file": ("bad.zip", b"not a zip archive", "application/zip")},
+            headers={"Authorization": f"Bearer {tok1}"},
+        )
+        assert r_bad.status_code == 202
+        up_body = r_bad.json()
+        assert up_body["processing_state"] == "QUEUED"
+        assert up_body["result_status"] is None
+
+        worker = AssessmentWorker(session_factory=SessionLocal.begin)
+        assert worker.run_once(tenant_ids=[t1_id]) == 1
+
+        r_st = client.get(
+            up_body["status_url"],
+            headers={"Authorization": f"Bearer {tok1}"},
+        )
+        assert r_st.status_code == 200
+        st = r_st.json()
+        assert st["processing_state"] == "FAILED"
+        assert st["result_status"] == "FAILED"
+        assert st["components"] == []
+        assert st["dependency_edges"] == []
+    finally:
+        app.dependency_overrides.clear()
+        get_settings.cache_clear()
