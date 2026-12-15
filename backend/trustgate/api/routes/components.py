@@ -45,7 +45,7 @@ def detect(
 def register(
     body: RegisterComponentRequest,
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_db_session, scope="function")],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> RegisterComponentResponse:
     """Register a component and queue an assessment (HTTP 202)."""
@@ -61,7 +61,7 @@ def register(
 @components_router.get("")
 def list_all(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_db_session, scope="function")],
 ) -> list[dict[str, Any]]:
     """List components for the authenticated tenant."""
     return list_components(session=session, tenant_id=principal.tenant_id)
@@ -71,7 +71,7 @@ def list_all(
 def passport(
     component_id: uuid.UUID,
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_db_session, scope="function")],
 ) -> dict[str, Any]:
     """Retrieve the Trust Passport for a tenant-owned component."""
     return get_component_passport(
@@ -83,7 +83,7 @@ def passport(
 def changes(
     component_id: uuid.UUID,
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_db_session, scope="function")],
 ) -> list[dict[str, Any]]:
     """Retrieve material change history for a tenant-owned component."""
     return list_component_changes(
@@ -95,7 +95,7 @@ def changes(
 def reassess(
     component_id: uuid.UUID,
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_db_session, scope="function")],
 ) -> dict[str, Any]:
     """Queue a reassessment for a tenant-owned component."""
     return reassess_component(
@@ -110,7 +110,7 @@ def reassess(
 def get_assessment(
     assessment_id: uuid.UUID,
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_db_session, scope="function")],
 ) -> dict[str, Any]:
     """Retrieve a tenant-scoped assessment with evidence and decisions."""
     return get_assessment_detail(
@@ -122,7 +122,7 @@ def get_assessment(
 def replay_assessment(
     assessment_id: uuid.UUID,
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_db_session, scope="function")],
 ) -> dict[str, Any]:
     """Retrieve read-only historical trust decision replay."""
     return get_assessment_replay(

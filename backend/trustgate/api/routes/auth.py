@@ -33,17 +33,14 @@ def get_db_session(
         request.app.state.db_session_factory = factory
     if factory is None:
         raise AuthenticationError("Database is not configured.")
-    with factory() as session:
-        try:
-            yield session
-        finally:
-            session.close()
+    with factory.begin() as session:
+        yield session
 
 
 @router.post("/login", response_model=TokenResponse)
 def login(
     body: LoginRequest,
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_db_session, scope="function")],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TokenResponse:
     """Authenticate user credentials and return an HS256 JWT."""

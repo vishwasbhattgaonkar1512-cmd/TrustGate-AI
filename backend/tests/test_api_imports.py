@@ -194,3 +194,43 @@ def test_upload_oversized_content_length_and_streamed_body_413(
         assert r_spoof.status_code == 413
     finally:
         app.dependency_overrides.clear()
+
+
+def test_get_db_session_commits_before_response_and_rolls_back_on_error() -> None:
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    import pytest
+
+    from trustgate.api.routes.auth import get_db_session
+    from trustgate.core.config import Settings
+
+    events: list[str] = []
+
+    class _FakeFactory:
+        @contextmanager
+        def begin(self):
+            events.append("begin")
+            try:
+                yield SimpleNamespace()
+                events.append("commit")
+            except Exception:
+                events.append("rollback")
+                raise
+
+    req = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(db_session_factory=_FakeFactory()))
+    )
+    gen = get_db_session(req, Settings())  # type: ignore[arg-type]
+    next(gen)
+    assert events == ["begin"]
+    with pytest.raises(StopIteration):
+        next(gen)
+    assert events == ["begin", "commit"]
+
+    events.clear()
+    gen_err = get_db_session(req, Settings())  # type: ignore[arg-type]
+    next(gen_err)
+    with pytest.raises(RuntimeError, match="boom"):
+        gen_err.throw(RuntimeError("boom"))
+    assert events == ["begin", "rollback"]

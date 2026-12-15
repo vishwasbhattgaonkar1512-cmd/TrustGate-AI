@@ -59,7 +59,7 @@ def _enforce_request_size_limit(request: Request) -> None:
 def upload_project_import(
     _size_guard: Annotated[None, Depends(_enforce_request_size_limit)],
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_db_session, scope="function")],
     settings: Annotated[Settings, Depends(get_settings)],
     project_name: Annotated[str, Form(...)],
     file: Annotated[UploadFile, File(...)],
@@ -81,7 +81,7 @@ def upload_project_import(
 def get_import_status(
     import_id: uuid.UUID,
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_db_session, scope="function")],
 ) -> dict[str, Any]:
     """Retrieve persisted project import status and discovered inventory."""
     return get_project_import_status(

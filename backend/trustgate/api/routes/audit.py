@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api/audit", tags=["audit"])
 @router.get("")
 def get_audit_events(
     principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_db_session, scope="function")],
     after_seq: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[dict[str, Any]]:

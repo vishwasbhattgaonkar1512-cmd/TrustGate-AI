@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/reviews", tags=["reviews"])
 @router.get("")
 def get_reviews(
     principal: Annotated[AuthenticatedPrincipal, Depends(require_roles(Role.REVIEWER, Role.ADMIN))],
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_db_session, scope="function")],
 ) -> list[dict[str, Any]]:
     """List tenant-scoped reviews (reviewer/admin only)."""
     return list_reviews(session=session, tenant_id=principal.tenant_id)
@@ -33,7 +33,7 @@ def post_review_decision(
     review_id: uuid.UUID,
     body: ReviewDecisionRequest,
     principal: Annotated[AuthenticatedPrincipal, Depends(require_roles(Role.REVIEWER, Role.ADMIN))],
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_db_session, scope="function")],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> ReviewDecisionResponse:
     """Record an authorized reviewer/admin decision atomically."""
