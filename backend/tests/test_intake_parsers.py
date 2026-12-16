@@ -152,3 +152,105 @@ def test_security_malformed_and_xml_dtd_and_invalid_utf8() -> None:
     )
     assert res.status == "FAILED"
     assert len(res.failed_files) == 4
+
+
+def test_binary_files_classified_as_unsupported_not_failed() -> None:
+    res = discover_project_files(
+        [
+            ("requirements.txt", b"fastapi==0.115.0\n"),
+            ("docs/diagram.png", b"\x89PNG\r\n\x1a\n\x00\x00"),
+            ("docs/spec.pdf", b"%PDF-1.4\n\xff\xfe\x00"),
+            ("docs/report.docx", b"PK\x03\x04\x00\x00"),
+        ]
+    )
+    assert res.status == "PARTIAL"
+    assert res.failed_files == ()
+    assert [u.path for u in res.unsupported_files] == [
+        "docs/diagram.png",
+        "docs/report.docx",
+        "docs/spec.pdf",
+    ]
+    assert all(u.status == "UNSUPPORTED" for u in res.unsupported_files)
+    assert len(res.components) == 1
+
+
+def test_cyclonedx_and_spdx_json_relationships_and_duplicate_guards() -> None:
+    import json
+
+    cdx = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.4",
+        "components": [
+            {"bom-ref": "ref-app", "name": "my-app", "version": "1.0.0", "type": "application"},
+            {"bom-ref": "ref-lib", "name": "requests", "version": "2.32.0", "type": "library"},
+        ],
+        "dependencies": [
+            {"ref": "ref-app", "dependsOn": ["ref-lib", "ref-missing"]},
+        ],
+    }
+    res_cdx = discover_project_files([("bom.cdx.json", json.dumps(cdx).encode("utf-8"))])
+    assert len(res_cdx.components) == 2
+    assert len(res_cdx.relationships) == 2
+
+    cdx_dup = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.4",
+        "components": [
+            {"bom-ref": "dup-ref", "name": "a", "version": "1.0.0", "type": "library"},
+            {"bom-ref": "dup-ref", "name": "b", "version": "1.0.0", "type": "library"},
+        ],
+    }
+    res_cdx_dup = discover_project_files([("dup.cdx.json", json.dumps(cdx_dup).encode("utf-8"))])
+    assert "dup.cdx.json" in res_cdx_dup.failed_files
+
+    spdx = {
+        "spdxVersion": "SPDX-2.3",
+        "packages": [
+            {"SPDXID": "SPDXRef-app", "name": "my-app", "versionInfo": "1.0.0"},
+            {"SPDXID": "SPDXRef-lib", "name": "urllib3", "versionInfo": "2.2.0"},
+        ],
+        "relationships": [
+            {
+                "spdxElementId": "SPDXRef-app",
+                "relationshipType": "DEPENDS_ON",
+                "relatedSpdxElement": "SPDXRef-lib",
+            }
+        ],
+    }
+    res_spdx = discover_project_files([("bom.spdx.json", json.dumps(spdx).encode("utf-8"))])
+    assert len(res_spdx.components) == 2
+    assert len(res_spdx.relationships) == 1
+
+    spdx_dup = {
+        "spdxVersion": "SPDX-2.3",
+        "packages": [
+            {"SPDXID": "SPDXRef-dup", "name": "a", "versionInfo": "1.0.0"},
+            {"SPDXID": "SPDXRef-dup", "name": "b", "versionInfo": "1.0.0"},
+        ],
+    }
+    res_spdx_dup = discover_project_files([("dup.spdx.json", json.dumps(spdx_dup).encode("utf-8"))])
+    assert "dup.spdx.json" in res_spdx_dup.failed_files
+
+
+def test_python_requirements_constraints_vs_poetry_lock_and_malformed() -> None:
+    # 1. requirements.txt constraint alone -> declared_version only, resolved_version is None
+    req_only = discover_project_files([("requirements.txt", b"fastapi>=0.115.0\n")])
+    assert len(req_only.components) == 1
+    assert req_only.components[0].declared_version == ">=0.115.0"
+    assert req_only.components[0].resolved_version is None
+    assert req_only.relationships == ()
+
+    # 2. Valid poetry.lock -> explicit resolved_version
+    poetry_lock = (
+        b'[[package]]\nname = "fastapi"\nversion = "0.115.0"\ncategory = "main"\noptional = false\n'
+    )
+    locked = discover_project_files([("poetry.lock", poetry_lock)])
+    assert len(locked.components) == 1
+    assert locked.components[0].name == "fastapi"
+    assert locked.components[0].resolved_version == "0.115.0"
+
+    # 3. Malformed poetry.lock -> failed_files, no fabricated components or edges
+    bad_lock = discover_project_files([("poetry.lock", b"[[package\nbad toml ===")])
+    assert "poetry.lock" in bad_lock.failed_files
+    assert bad_lock.components == ()
+    assert bad_lock.relationships == ()

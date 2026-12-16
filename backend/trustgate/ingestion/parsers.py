@@ -81,6 +81,33 @@ class ImportDiscoverySummary(BaseModel):
     status: Literal["COMPLETE", "PARTIAL", "FAILED"]
 
 
+_BINARY_EXTENSIONS: tuple[str, ...] = (
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".ico",
+    ".pdf",
+    ".docx",
+    ".xlsx",
+    ".pptx",
+    ".zip",
+    ".tar",
+    ".gz",
+    ".whl",
+    ".so",
+    ".dll",
+    ".exe",
+    ".bin",
+    ".pyc",
+)
+
+
+def _is_binary_file(base: str, raw: bytes) -> bool:
+    return base.endswith(_BINARY_EXTENSIONS) or b"\x00" in raw[:8192]
+
+
 def _decode_utf8(raw: bytes) -> str:
     if len(raw) > MAX_PARSE_BYTES:
         raise ValueError("File exceeds maximum parse byte limit.")
@@ -502,6 +529,17 @@ def discover_project_files(files: list[tuple[str, bytes]]) -> ImportDiscoverySum
 
     for path, raw in sorted(files, key=lambda x: x[0]):
         base = path.rsplit("/", 1)[-1].lower()
+        if _is_binary_file(base, raw):
+            unsupported.append(
+                DetectedFile(
+                    path=path,
+                    format="binary",
+                    ecosystem="unknown",
+                    status="UNSUPPORTED",
+                    warnings=("Binary format is not supported by static manifest parsing.",),
+                )
+            )
+            continue
         try:
             text = _decode_utf8(raw)
         except Exception as exc:

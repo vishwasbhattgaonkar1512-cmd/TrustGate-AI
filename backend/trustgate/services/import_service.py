@@ -63,9 +63,22 @@ def create_project_import(
         if proj is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found.")
     else:
-        proj = proj_repo.create_project(
-            tenant_id=tenant_id, name=clean_name, slug=_slugify(clean_name)
-        )
+        from sqlalchemy.exc import IntegrityError
+
+        from trustgate.persistence.repositories.tenants import RepositoryError
+
+        try:
+            proj = proj_repo.create_project(
+                tenant_id=tenant_id, name=clean_name, slug=_slugify(clean_name)
+            )
+        except (RepositoryError, IntegrityError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Project '{clean_name}' already exists for this tenant. "
+                    "Pass project_id to import a new snapshot into the existing project."
+                ),
+            ) from exc
 
     import_id = uuid.uuid4()
     try:
@@ -187,6 +200,11 @@ def run_project_import_job(
             ver_repo = ComponentVersionRepository(session)
             proj_repo = ProjectRepository(session)
 
+            from trustgate.persistence.repositories.assessments import AssessmentRepository
+            from trustgate.persistence.repositories.jobs import JobRepository
+
+            assess_repo = AssessmentRepository(session)
+            job_repo = JobRepository(session)
             comp_map: dict[str, tuple[uuid.UUID, uuid.UUID]] = {}
             persisted_components: list[dict[str, Any]] = []
             for cand in discovery.components:
@@ -210,9 +228,54 @@ def run_project_import_job(
                     fingerprint=fp,
                     canonical_version="1.0.0",
                     snapshot=snap,
-                    submitted_version=cand.resolved_version or cand.declared_version,
+                    submitted_version=cand.resolved_version,
                 )
                 comp_map[cand.name] = (comp.id, ver.id)
+                for alias in (
+                    getattr(cand, "external_ref", None),
+                    getattr(cand, "bom_ref", None),
+                    getattr(cand, "spdx_id", None),
+                ):
+                    if alias:
+                        comp_map[alias] = (comp.id, ver.id)
+                eligibility = classify_assessment_eligibility(
+                    name=cand.name,
+                    component_type=ctype.value,
+                    declared_version=cand.declared_version,
+                    resolved_version=cand.resolved_version,
+                    has_mcp_evidence=bool(
+                        snap.get("capabilities")
+                        or snap.get("tools")
+                        or snap.get("command")
+                        or snap.get("url")
+                    ),
+                )
+                assessment_id_str: str | None = None
+                assessment_status: str | None = None
+                if eligibility == "ELIGIBLE":
+                    assess = assess_repo.create_assessment(
+                        tenant_id=tenant_id,
+                        component_id=comp.id,
+                        component_version_id=ver.id,
+                        status="PENDING",
+                        stage="QUEUED",
+                    )
+                    job_repo.enqueue_job(
+                        tenant_id=tenant_id,
+                        job_type="run_assessment",
+                        dedup_key=f"import:{import_id}:ver:{ver.id}",
+                        payload={
+                            "tenant_id": str(tenant_id),
+                            "assessment_id": str(assess.id),
+                            "component_id": str(comp.id),
+                            "component_version_id": str(ver.id),
+                            "component_type": ctype.value,
+                            "source": cand.name,
+                            "submitted_version": ver.submitted_version,
+                        },
+                    )
+                    assessment_id_str = str(assess.id)
+                    assessment_status = assess.status
                 persisted_components.append(
                     {
                         "component_id": str(comp.id),
@@ -221,10 +284,14 @@ def run_project_import_job(
                         "component_type": ctype.value,
                         "declared_version": cand.declared_version,
                         "resolved_version": cand.resolved_version,
+                        "assessment_eligibility": eligibility,
+                        "assessment_id": assessment_id_str,
+                        "assessment_status": assessment_status,
                         "source_file": cand.source_file,
                     }
                 )
 
+            unresolved_rel_warnings: list[str] = []
             for rel in discovery.relationships:
                 src = comp_map.get(rel.parent_identity)
                 tgt = comp_map.get(rel.child_identity)
@@ -239,6 +306,11 @@ def run_project_import_job(
                         relationship_type=rel.relationship_type,
                         scope=rel.scope,
                         source_file=rel.source_file,
+                    )
+                else:
+                    unresolved_rel_warnings.append(
+                        f"UNRESOLVED_RELATIONSHIP: {rel.parent_identity} -> "
+                        f"{rel.child_identity} ({rel.source_file})"
                     )
 
             inventory_payload = [
@@ -259,7 +331,13 @@ def run_project_import_job(
                 processing_state="COMPLETED",
                 result_status=result_status,
                 file_inventory=inventory_payload,
-                warnings=warnings_list,
+                warnings=[
+                    *warnings_list,
+                    *[
+                        {"code": "UNRESOLVED_RELATIONSHIP", "message": w}
+                        for w in unresolved_rel_warnings
+                    ],
+                ],
             )
             DomainEventRepository(session).enqueue_event(
                 tenant_id=tenant_id,
@@ -271,7 +349,7 @@ def run_project_import_job(
         cleanup_staged_archive(
             tenant_id=tenant_id, import_id=import_id, staging_dir=effective_staging
         )
-    except (ArchiveValidationError, ArchiveStagingError, Exception) as exc:
+    except ArchiveValidationError as exc:
         with session_factory() as session:
             ProjectRepository(session).update_import_state(
                 tenant_id=tenant_id,
@@ -283,7 +361,52 @@ def run_project_import_job(
         cleanup_staged_archive(
             tenant_id=tenant_id, import_id=import_id, staging_dir=effective_staging
         )
+        return
+    except (ArchiveStagingError, Exception) as exc:
+        with session_factory() as session:
+            ProjectRepository(session).update_import_state(
+                tenant_id=tenant_id,
+                import_id=import_id,
+                processing_state="FAILED",
+                result_status="FAILED",
+                failure_reason=f"{type(exc).__name__}: {exc}",
+            )
         raise
+
+
+def classify_assessment_eligibility(
+    *,
+    name: str | None,
+    component_type: str,
+    declared_version: str | None,
+    resolved_version: str | None,
+    has_mcp_evidence: bool = False,
+) -> str:
+    """Classify whether an imported component is eligible for package assessment."""
+    if not name or not name.strip():
+        return "INELIGIBLE"
+    if component_type not in {"NPM_PACKAGE", "PYPI_PACKAGE", "MCP_SERVER"}:
+        return "UNSUPPORTED"
+    if component_type == "MCP_SERVER":
+        return "ELIGIBLE" if has_mcp_evidence else "NEEDS_RESOLUTION"
+    if not resolved_version:
+        return "NEEDS_RESOLUTION"
+    return "ELIGIBLE"
+
+
+def _sanitize_failure_reason(raw: str | None) -> tuple[str | None, str | None]:
+    if not raw:
+        return None, None
+    prefix, _, msg = raw.partition(":")
+    code_map = {
+        "ArchiveValidationError": "ARCHIVE_VALIDATION_ERROR",
+        "ArchiveStagingError": "ARCHIVE_STAGING_ERROR",
+    }
+    code = code_map.get(prefix.strip(), "IMPORT_FAILED")
+    clean = (msg or raw).strip()
+    if ":\\" in clean or clean.startswith("/"):
+        clean = "Archive processing failed due to a storage or validation error."
+    return code, clean[:200]
 
 
 def get_project_import_status(
@@ -300,12 +423,15 @@ def get_project_import_status(
     proj = repo.get_project(tenant_id=tenant_id, project_id=imp.project_id)
     edges = repo.list_dependency_edges(tenant_id=tenant_id, project_import_id=imp.id)
     inv = imp.file_inventory[0] if imp.file_inventory else {}
+    failure_code, failure_message = _sanitize_failure_reason(getattr(imp, "failure_reason", None))
 
     return {
         "import_id": str(imp.id),
         "project_id": str(imp.project_id),
         "processing_state": imp.processing_state,
         "result_status": imp.result_status,
+        "failure_code": failure_code,
+        "failure_message": failure_message,
         "project": {
             "id": str(proj.id) if proj else str(imp.project_id),
             "name": proj.name if proj else "",

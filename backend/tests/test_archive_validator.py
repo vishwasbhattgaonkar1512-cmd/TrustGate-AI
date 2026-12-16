@@ -201,3 +201,21 @@ def test_empty_file_nested_dirs_depth_and_path_length() -> None:
     with pytest.raises(ArchiveValidationError) as exc_len:
         validate_zip_bytes(long_name, limits=ArchiveLimits(max_path_length=50))
     assert exc_len.value.code == "PATH_TOO_LONG"
+
+
+def test_entry_count_boundary_200_240_500_and_501() -> None:
+    for count in (200, 201, 240, 500):
+        buf_ok = io.BytesIO()
+        with zipfile.ZipFile(buf_ok, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for i in range(count):
+                zf.writestr(f"pkg/file_{i}.txt", b"ok")
+        res = validate_zip_bytes(buf_ok.getvalue())
+        assert res.entry_count == count
+
+    buf_over = io.BytesIO()
+    with zipfile.ZipFile(buf_over, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for i in range(501):
+            zf.writestr(f"pkg/file_{i}.txt", b"ok")
+    with pytest.raises(ArchiveValidationError) as exc_info:
+        validate_zip_bytes(buf_over.getvalue())
+    assert exc_info.value.code == "TOO_MANY_ENTRIES"

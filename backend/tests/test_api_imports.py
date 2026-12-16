@@ -234,3 +234,64 @@ def test_get_db_session_commits_before_response_and_rolls_back_on_error() -> Non
     with pytest.raises(RuntimeError, match="boom"):
         gen_err.throw(RuntimeError("boom"))
     assert events == ["begin", "rollback"]
+
+
+def test_classify_assessment_eligibility_rules() -> None:
+    from trustgate.services.import_service import classify_assessment_eligibility
+
+    assert (
+        classify_assessment_eligibility(
+            name="fastapi",
+            component_type="PYPI_PACKAGE",
+            declared_version=">=0.115.0",
+            resolved_version="0.115.0",
+        )
+        == "ELIGIBLE"
+    )
+    assert (
+        classify_assessment_eligibility(
+            name="fastapi",
+            component_type="PYPI_PACKAGE",
+            declared_version=">=0.115.0",
+            resolved_version=None,
+        )
+        == "NEEDS_RESOLUTION"
+    )
+    assert (
+        classify_assessment_eligibility(
+            name="",
+            component_type="PYPI_PACKAGE",
+            declared_version="1.0.0",
+            resolved_version="1.0.0",
+        )
+        == "INELIGIBLE"
+    )
+    assert (
+        classify_assessment_eligibility(
+            name="custom-bin",
+            component_type="OTHER",
+            declared_version="1.0.0",
+            resolved_version="1.0.0",
+        )
+        == "UNSUPPORTED"
+    )
+    assert (
+        classify_assessment_eligibility(
+            name="github-mcp",
+            component_type="MCP_SERVER",
+            declared_version=None,
+            resolved_version=None,
+            has_mcp_evidence=True,
+        )
+        == "ELIGIBLE"
+    )
+    assert (
+        classify_assessment_eligibility(
+            name="github-mcp",
+            component_type="MCP_SERVER",
+            declared_version=None,
+            resolved_version=None,
+            has_mcp_evidence=False,
+        )
+        == "NEEDS_RESOLUTION"
+    )

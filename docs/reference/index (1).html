@@ -1,0 +1,1561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TrustGate AI</title>
+<style>
+:root{--ink:#0F1B2D;--slate:#475569;--muted:#64748B;--paper:#F7F8FA;--surface:#FFFFFF;--border:#E2E8F0;--teal:#0E9F8A;--teal-d:#0B7A6B;--amber:#D97706;--amber-bg:#FEF3C7;--red:#DC2626;--red-bg:#FEE2E2;--teal-bg:#E6F7F3;--indigo:#4F46E5;--indigo-bg:#EEF2FF;--radius:12px;--shadow:0 1px 2px rgba(15,27,45,.06),0 4px 16px rgba(15,27,45,.05)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--paper);color:var(--ink);font-size:15px;line-height:1.55}
+a{color:var(--indigo);text-decoration:none}
+button{font-family:inherit;cursor:pointer}
+.mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.app{display:flex;min-height:100vh}
+.sidebar{width:232px;background:var(--surface);border-right:1px solid var(--border);padding:20px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+.logo{display:flex;align-items:center;gap:10px;padding:4px 8px 18px;border-bottom:1px solid var(--border);margin-bottom:14px}
+.logo-mark{width:36px;height:36px;border-radius:10px;background:var(--ink);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:18px}
+.logo b{font-size:16px;letter-spacing:-.02em}
+.logo small{display:block;color:var(--muted);font-size:11px;font-weight:500}
+.nav-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:9px;color:var(--slate);font-weight:500;font-size:14px;border:none;background:none;width:100%;text-align:left}
+.nav-item:hover{background:var(--paper)}
+.nav-item.active{background:var(--teal-bg);color:var(--teal-d)}
+.nav-badge{margin-left:auto;background:var(--amber);color:#fff;font-size:11px;font-weight:700;padding:1px 7px;border-radius:20px}
+.nav-badge:empty{display:none}
+.sidebar-foot{margin-top:auto;padding:12px;border:1px solid var(--border);border-radius:10px;font-size:12px;color:var(--muted)}
+.session{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.session b{color:var(--ink);font-size:13px;display:block}
+.main{flex:1;padding:28px 32px;max-width:1080px}
+.view{display:none}
+.view.active{display:block;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:20px;flex-wrap:wrap}
+.page-head h1{font-size:24px;letter-spacing:-.02em}
+.page-head p{color:var(--slate);margin-top:4px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:9px;font-weight:600;font-size:14px;border:1px solid transparent;transition:.15s}
+.btn-primary{background:var(--teal);color:#fff}
+.btn-primary:hover{background:var(--teal-d)}
+.btn-secondary{background:#fff;border-color:var(--border);color:var(--ink)}
+.btn-secondary:hover{border-color:#CBD5E1;background:var(--paper)}
+.btn-ghost{background:none;color:var(--slate)}
+.btn-sm{padding:7px 12px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:20px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.stack{display:flex;flex-direction:column;gap:16px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:700}
+.pill-allow{background:var(--teal-bg);color:var(--teal-d)}
+.pill-review{background:var(--amber-bg);color:#92400E}
+.pill-block{background:var(--red-bg);color:#991B1B}
+.pill-unknown{background:#F1F5F9;color:#475569}
+.pill-info{background:var(--indigo-bg);color:#3730A3}
+.verdict-banner{border-radius:14px;padding:22px;display:flex;gap:18px;align-items:flex-start;border:1px solid}
+.verdict-allow{background:var(--teal-bg);border-color:#A7E8DC}
+.verdict-review{background:#FFFBEB;border-color:#FDE68A}
+.verdict-block{background:#FEF2F2;border-color:#FECACA}
+.verdict-banner h2{font-size:20px;letter-spacing:-.01em}
+.verdict-banner p{color:var(--slate);margin-top:4px}
+.seal{width:56px;height:56px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#fff}
+.seal-allow{background:var(--teal)}.seal-review{background:var(--amber)}.seal-block{background:var(--red)}
+.rule-ref{margin-top:10px;font-size:13px;color:var(--slate)}
+.rule-ref code{background:rgba(15,27,45,.06);padding:2px 7px;border-radius:5px;font-family:"JetBrains Mono",monospace;font-size:12px}
+.attention{border-left:4px solid var(--amber)}
+.attention.crit{border-left-color:var(--red)}
+.attention.ok{border-left-color:var(--teal)}
+.att-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.att-row h3{font-size:15px}
+.att-row p{color:var(--slate);font-size:13px;margin-top:2px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;padding:10px 12px;border-bottom:1px solid var(--border)}
+td{padding:12px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:hover td{background:var(--paper)}
+.clickable{cursor:pointer}
+.field{margin-bottom:16px}
+.field label{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.field .help{color:var(--muted);font-size:13px;margin-top:5px}
+.field input,.field textarea,.field select{width:100%;padding:11px 13px;border:1px solid var(--border);border-radius:9px;font-size:14px;font-family:inherit;background:#fff}
+.field input:focus,.field textarea:focus,.field select:focus{outline:2px solid var(--teal);outline-offset:1px;border-color:var(--teal)}
+.field textarea{font-family:"JetBrains Mono",monospace;font-size:13px;min-height:170px;resize:vertical}
+.field.err input,.field.err textarea{border-color:var(--red)}
+.field .err-msg{color:var(--red);font-size:13px;margin-top:5px;font-weight:600}
+.type-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
+.type-card{border:2px solid var(--border);border-radius:12px;padding:18px;cursor:pointer;background:#fff;text-align:left}
+.type-card.sel{border-color:var(--teal);background:var(--teal-bg)}
+.type-card h3{font-size:16px;margin-bottom:4px}
+.type-card p{color:var(--slate);font-size:13px}
+.stepper{display:flex;gap:8px;margin-bottom:22px}
+.step{flex:1;text-align:center;font-size:12px;font-weight:600;color:var(--muted);padding:8px;border-radius:8px;background:#fff;border:1px solid var(--border)}
+.step.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.step.done{background:var(--teal-bg);color:var(--teal-d);border-color:#A7E8DC}
+.stage{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--border)}
+.stage:last-child{border:none}
+.stage-ic{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0;background:#F1F5F9;color:var(--muted)}
+.stage.run .stage-ic{background:var(--indigo-bg);color:var(--indigo)}
+.stage.done .stage-ic{background:var(--teal-bg);color:var(--teal-d)}
+.stage.failed .stage-ic{background:var(--red-bg);color:var(--red)}
+.stage small{color:var(--muted)}
+.progress{height:8px;background:#E2E8F0;border-radius:20px;overflow:hidden;margin:14px 0}
+.progress>div{height:100%;background:var(--teal);width:0%;transition:width .4s ease}
+.passport{border-left:5px solid var(--teal)}
+.passport.review{border-left-color:var(--amber)}
+.passport-head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.kv{display:grid;grid-template-columns:180px 1fr;gap:8px 16px;font-size:14px}
+.kv dt{color:var(--muted);font-weight:500}
+.kv dd{font-weight:500;word-break:break-word}
+.diff-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.diff-card{border:1px solid var(--border);border-radius:12px;padding:18px;background:#fff}
+.diff-card.after{border-color:#FDE68A;background:#FFFBEB}
+.diff-card h4{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:10px}
+.perm{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;margin-bottom:6px;font-size:14px;font-weight:500}
+.perm.add{background:var(--red-bg);color:#991B1B}
+.perm.rem{background:var(--teal-bg);color:var(--teal-d);text-decoration:line-through}
+.perm.same{background:var(--paper);color:var(--slate)}
+.perm.unk{background:#F1F5F9;color:#475569;border:1px dashed var(--muted)}
+.timeline{border-left:2px solid var(--border);margin-left:8px;padding-left:20px;display:flex;flex-direction:column;gap:16px}
+.tl-item{position:relative}
+.tl-item::before{content:"";position:absolute;left:-27px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--teal);border:2px solid #fff;box-shadow:0 0 0 2px var(--border)}
+.tl-item.warn::before{background:var(--amber)}
+.tl-item small{color:var(--muted)}
+.coverage{display:flex;height:12px;border-radius:20px;overflow:hidden;background:#E2E8F0}
+.coverage>div{height:100%}
+.cov-ok{background:var(--teal)}.cov-unk{background:#CBD5E1}.cov-fail{background:var(--red)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
+.ai-card{border:1.5px dashed var(--indigo);background:var(--indigo-bg);border-radius:10px;padding:14px;font-size:14px}
+.badge-ai{display:inline-block;background:var(--indigo);color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;margin-bottom:6px}
+details{border:1px solid var(--border);border-radius:10px;padding:14px 16px;background:#fff}
+details+details{margin-top:10px}
+summary{font-weight:600;cursor:pointer}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--ink);color:#fff;padding:14px 18px;border-radius:10px;box-shadow:var(--shadow);display:none;max-width:380px;z-index:50}
+.toast.show{display:block}
+.toast.err{background:var(--red)}
+.modal-bg{position:fixed;inset:0;background:rgba(15,27,45,.5);display:none;align-items:center;justify-content:center;z-index:60;padding:20px}
+.modal-bg.show{display:flex}
+.modal{background:#fff;border-radius:14px;padding:24px;max-width:520px;width:100%;max-height:90vh;overflow:auto}
+.modal h3{margin-bottom:8px}
+.modal p{color:var(--slate);font-size:14px;margin-bottom:14px}
+.modal textarea{width:100%;padding:10px;border:1px solid var(--border);border-radius:9px;font-family:inherit;margin-bottom:6px}
+.modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+.hint{background:var(--indigo-bg);border:1px solid #C7D2FE;border-radius:10px;padding:12px 14px;font-size:13px;color:#3730A3}
+.stat-num{font-size:28px;font-weight:800;letter-spacing:-.02em}
+.stat-lbl{color:var(--muted);font-size:13px}
+.state{padding:36px 20px;text-align:center;color:var(--muted)}
+.state h3{color:var(--ink);font-size:16px;margin-bottom:6px}
+.state p{font-size:14px;margin-bottom:14px}
+.skel{background:linear-gradient(90deg,#EEF1F5 25%,#F7F8FA 50%,#EEF1F5 75%);background-size:200% 100%;animation:shimmer 1.4s infinite;border-radius:8px;height:16px;margin-bottom:10px}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.err-box{background:var(--red-bg);border:1px solid #FECACA;border-radius:10px;padding:14px;color:#991B1B;font-size:14px;margin-bottom:12px}
+.err-box b{display:block;margin-bottom:4px}
+.prov{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;letter-spacing:.04em;text-transform:uppercase}
+.prov-live{background:var(--teal-bg);color:var(--teal-d)}
+.prov-fixture{background:var(--indigo-bg);color:#3730A3}
+.prov-stub{background:var(--amber-bg);color:#92400E}
+.prov-unk{background:#F1F5F9;color:#475569}
+.tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--border)}
+.tab{padding:9px 16px;border:none;background:none;font-weight:600;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;border-radius:0}
+.tab.active{color:var(--teal-d);border-bottom-color:var(--teal)}
+.role-switch{display:flex;gap:4px;margin-top:8px}
+.role-switch button{flex:1;font-size:11px;padding:5px 4px;border:1px solid var(--border);border-radius:6px;background:#fff;font-weight:600;color:var(--slate)}
+.role-switch button.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+.file-row{display:flex;gap:10px;align-items:center;margin-top:8px}
+.file-row input[type=file]{font-size:12px;padding:6px}
+.bottom-nav{display:none}
+@media(max-width:900px){
+.sidebar{display:none}
+.main{padding:18px 16px 90px}
+.grid2,.grid3,.grid4,.diff-grid,.type-cards{grid-template-columns:1fr}
+.bottom-nav{display:flex;position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--border);z-index:40}
+.bottom-nav button{flex:1;background:none;border:none;padding:10px 4px;font-size:11px;font-weight:600;color:var(--slate)}
+.bottom-nav button.active{color:var(--teal-d)}
+.kv{grid-template-columns:1fr}
+.modal{max-height:92vh}
+}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="Primary">
+    <div class="logo"><div class="logo-mark">T</div><div><b>TrustGate AI</b><small>LogicLabs · ActTrident 2026</small></div></div>
+    <button class="nav-item active" data-view="overview">◉ Overview</button>
+    <button class="nav-item" data-view="components">▦ Components</button>
+    <button class="nav-item" data-view="changes">⇄ Change Monitor <span class="nav-badge" id="badgeChanges"></span></button>
+    <button class="nav-item" data-view="reviews">✓ Reviews <span class="nav-badge" id="badgeReviews"></span></button>
+    <button class="nav-item" data-view="audit">≡ Audit</button>
+    <button class="nav-item" data-view="settings">⚙ Settings</button>
+    <div class="sidebar-foot">
+      <div class="session"><div><b id="sessionName">—</b><span id="sessionRole"></span></div></div>
+      <div class="role-switch" role="group" aria-label="Switch demo role">
+        <button data-role="developer" onclick="switchRole('developer')">Developer</button>
+        <button data-role="reviewer" onclick="switchRole('reviewer')">Reviewer</button>
+        <button data-role="admin" onclick="switchRole('admin')">Admin</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+
+    <!-- S1 OVERVIEW -->
+    <section class="view active" id="view-overview" aria-labelledby="h-overview">
+      <div class="page-head"><div><h1 id="h-overview">Overview</h1><p id="overviewSub">Loading…</p></div><button class="btn btn-primary" id="btnRegisterTop" onclick="go('register')">+ Register component</button></div>
+      <div class="stack" id="overviewBody"></div>
+    </section>
+
+    <!-- S2 COMPONENTS -->
+    <section class="view" id="view-components" aria-labelledby="h-components">
+      <div class="page-head"><div><h1 id="h-components">Components</h1><p>What you are trusting — and whether it is still trusted.</p></div><button class="btn btn-primary" onclick="go('register')">+ Register component</button></div>
+      <div id="componentsBody"></div>
+    </section>
+
+    <!-- S3 REGISTER -->
+    <section class="view" id="view-register" aria-labelledby="h-register">
+      <div class="page-head"><div><h1 id="h-register">Add a component</h1><p>Check it before you connect it. Takes about a minute.</p></div></div>
+      <div class="card">
+        <div class="tabs" role="tablist">
+          <button class="tab active" role="tab" aria-selected="true" id="tabMcp" onclick="switchRegisterTab('mcp')">MCP server</button>
+          <button class="tab" role="tab" aria-selected="false" id="tabPkg" onclick="switchRegisterTab('package')">Software package</button>
+        </div>
+
+        <div id="regMcp">
+          <div class="field">
+            <label for="mcpConfig">MCP configuration</label>
+            <textarea id="mcpConfig" spellcheck="false" placeholder='{"mcpServers": {"repo-tools": {"command": "npx", "args": ["-y", "repo-tools-mcp"]}}}'></textarea>
+            <div class="file-row">
+              <input type="file" id="mcpFile" accept=".json,application/json" aria-label="Upload MCP configuration file" onchange="readMcpFile(this)">
+              <span class="pill pill-unknown" id="detectChip">Not checked yet</span>
+            </div>
+            <div class="help">Paste the JSON from your MCP client, or upload the file. We never run it — we only read what it declares.</div>
+            <div id="mcpConfigErr" class="err-msg" hidden></div>
+          </div>
+          <div class="field">
+            <label for="mcpVersion">Version label <span style="font-weight:400;color:var(--muted)">(optional)</span></label>
+            <input id="mcpVersion" placeholder="1.4.1">
+            <div class="help">If your config declares a version, we use it. Otherwise you can label this submission.</div>
+          </div>
+        </div>
+
+        <div id="regPkg" hidden>
+          <div class="grid2">
+            <div class="field"><label for="pkgEco">Ecosystem</label><select id="pkgEco"><option value="npm">npm</option><option value="PyPI">PyPI</option></select></div>
+            <div class="field"><label for="pkgName">Package name</label><input id="pkgName" placeholder="pdf-parser"><div class="help">Name only, no version.</div></div>
+          </div>
+          <div class="field"><label for="pkgVersion">Version</label><input id="pkgVersion" placeholder="4.2.1"></div>
+        </div>
+
+        <div class="field">
+          <label>What will be checked</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <span class="pill pill-allow">✓ Identity</span><span class="pill pill-allow">✓ Permissions</span>
+            <span class="pill pill-allow">✓ Dependencies</span><span class="pill pill-allow">✓ Source</span>
+            <span class="pill pill-allow">✓ Vulnerabilities</span>
+          </div>
+          <div class="help">Static analysis only. We never install or execute your component.</div>
+        </div>
+
+        <div id="regPreview"></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px">
+          <button class="btn btn-secondary" onclick="go('components')">Cancel</button>
+          <button class="btn btn-primary" id="btnCheck" onclick="submitRegistration()">Check this component →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- S4 ASSESSMENT -->
+    <section class="view" id="view-assessment" aria-labelledby="h-assessment">
+      <div class="page-head"><div><h1 id="h-assessment">Checking your component…</h1><p id="assessSub">—</p></div></div>
+      <div class="card">
+        <div class="progress"><div id="progBar"></div></div>
+        <div id="stages" aria-live="polite"></div>
+        <div id="assessErr"></div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px" id="assessActions"></div>
+      </div>
+    </section>
+
+    <!-- S5 REPORT -->
+    <section class="view" id="view-report" aria-labelledby="h-report">
+      <div class="page-head"><div><h1 id="h-report">Assessment report</h1><p id="reportSub">—</p></div></div>
+      <div class="stack" id="reportBody"></div>
+    </section>
+
+    <!-- S6 PASSPORT -->
+    <section class="view" id="view-passport" aria-labelledby="h-passport">
+      <div class="page-head"><div><h1 id="h-passport">Component Trust Passport</h1><p>The living trust record for this component.</p></div><div style="display:flex;gap:10px"><button class="btn btn-secondary" id="btnReassess">Reassess</button><button class="btn btn-primary" id="btnToChanges">Review change</button></div></div>
+      <div id="passportBody"></div>
+    </section>
+
+    <!-- S7 CHANGE MONITOR -->
+    <section class="view" id="view-change" aria-labelledby="h-change">
+      <div class="page-head"><div><h1 id="h-change">What changed?</h1><p id="changeSub">—</p></div></div>
+      <div class="stack" id="changeBody"></div>
+    </section>
+
+    <!-- S8 REVIEWS -->
+    <section class="view" id="view-reviews" aria-labelledby="h-reviews">
+      <div class="page-head"><div><h1 id="h-reviews">Reviews</h1><p>Decisions that need a human. Nothing here is auto-approved.</p></div></div>
+      <div class="stack" id="reviewsBody"></div>
+    </section>
+
+    <!-- S9 AUDIT -->
+    <section class="view" id="view-audit" aria-labelledby="h-audit">
+      <div class="page-head"><div><h1 id="h-audit">Audit log</h1><p>What was decided, by whom, and why. Append-only and hash-chained.</p></div></div>
+      <div id="auditBody"></div>
+    </section>
+
+    <!-- S10 SETTINGS -->
+    <section class="view" id="view-settings" aria-labelledby="h-settings">
+      <div class="page-head"><div><h1 id="h-settings">Settings</h1><p>Policy, plan and preferences.</p></div></div>
+      <div class="grid2" id="settingsBody"></div>
+    </section>
+
+  </main>
+</div>
+
+<nav class="bottom-nav" aria-label="Mobile">
+  <button class="active" data-view="overview">Overview</button><button data-view="components">Components</button>
+  <button data-view="changes">Changes</button><button data-view="reviews">Reviews</button><button data-view="audit">Audit</button>
+</nav>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="modal-bg" id="modalBg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <h3 id="modalTitle">Review decision</h3>
+  <div id="modalBody"></div>
+  <div class="modal-actions">
+    <button class="btn btn-secondary" id="modalCancel" onclick="closeModal()">Cancel</button>
+    <button class="btn btn-primary" id="modalSubmit" onclick="submitDecision()">Submit decision</button>
+  </div>
+</div></div>
+
+<script>
+/* ============================================================================
+   TrustGate AI — frontend application layer
+   API contract: 19_API_Patterns_Traceability.md §7 (12 endpoints)
+   All server data is rendered with textContent — never innerHTML.
+   ========================================================================== */
+
+const API_BASE = '';
+const TOKEN_KEY = 'tg_token';
+const ROLE_KEY = 'tg_role';
+const DEMO_KEY = 'tg_demo_mode';
+
+/* Demo mode: when the backend is not running, serve clearly-labelled mock data
+   so the interface remains explorable. It NEVER masquerades as live data —
+   a banner states it, and every mock response carries demo:true. */
+const DEMO = {
+  enabled: false,
+  bannerShown: false,
+  ON: 'Demo data — the backend is not running. Verdicts, fingerprints and history here are illustrative fixtures, not live results.'
+};
+
+const state = {
+  user: null, token: null, role: null,
+  components: [], overview: null, passport: null, changes: null,
+  reviews: null, audit: null, assessmentId: null, pollTimer: null,
+  currentReview: null, decisionKind: 'approve', registerTab: 'mcp'
+};
+
+/* ---------- utils ---------- */
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = String(text);
+  return n;
+}
+function clear(node) { while (node && node.firstChild) node.removeChild(node.firstChild); }
+function uuid() {
+  if (crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = Math.random() * 16 | 0;
+    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+  });
+}
+
+/* ---------- formatting (IST, fingerprint, coverage) ---------- */
+const fmt = {
+  ist(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (isNaN(d)) return '—';
+    try {
+      return new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short',
+        year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true
+      }).format(d) + ' IST';
+    } catch (e) { return d.toISOString(); }
+  },
+  ago(iso) {
+    if (!iso) return '—';
+    const diff = (Date.now() - new Date(iso).getTime()) / 1000;
+    if (isNaN(diff)) return '—';
+    if (diff < 60) return 'just now';
+    if (diff < 3600) return Math.floor(diff / 60) + ' min ago';
+    if (diff < 86400) return Math.floor(diff / 3600) + ' h ago';
+    return Math.floor(diff / 86400) + ' d ago';
+  },
+  fp(hash) {
+    if (!hash) return '—';
+    const h = hash.replace(/^sha256:/, '');
+    return h.length <= 12 ? h : h.slice(0, 4) + '…' + h.slice(-4);
+  },
+  pct(v) { return typeof v === 'number' ? Math.round(v) : 0; }
+};
+
+/* ---------- API client ---------- */
+let backendChecked = false;
+let backendOnline = false;
+
+async function api(method, path, opts) {
+  opts = opts || {};
+  const headers = { 'Accept': 'application/json' };
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
+  if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
+  let res;
+  try {
+    res = await fetch(API_BASE + path, {
+      method, headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+    });
+  } catch (e) {
+    backendOnline = false;
+    throw { code: 'NETWORK', message: 'Could not reach the server. Check that the backend is running.', detail: null };
+  }
+  const text = await res.text();
+  let data = null;
+  if (text) { try { data = JSON.parse(text); } catch (e) { data = null; } }
+  if (!res.ok) {
+    // A 404 from the static server means no backend is mounted here.
+    if (res.status === 404 && !backendChecked) {
+      backendChecked = true; backendOnline = false;
+      enableDemoMode();
+    }
+    const err = (data && data.error) || {};
+    if (res.status === 401) { state.token = null; localStorage.removeItem(TOKEN_KEY); }
+    throw {
+      code: err.code || 'HTTP_' + res.status,
+      message: err.message || ('Request failed (' + res.status + ')'),
+      detail: err.detail || null, status: res.status
+    };
+  }
+  backendChecked = true; backendOnline = true;
+  return data;
+}
+
+/* ---------- demo mode ---------- */
+/* Probes the backend once, before any data load, so the very first render
+   either uses live data or clearly-labelled demo data — never a raw error. */
+async function probeBackend() {
+  if (localStorage.getItem(DEMO_KEY) === '1') {
+    DEMO.enabled = true;
+    return false;
+  }
+  try {
+    const res = await fetch(API_BASE + '/api/health', { headers: { 'Accept': 'application/json' } });
+    if (res.ok) { backendChecked = true; backendOnline = true; return true; }
+  } catch (e) { /* no backend reachable */ }
+  enableDemoMode();
+  return false;
+}
+function enableDemoMode() {
+  if (DEMO.enabled) return;
+  DEMO.enabled = true;
+  localStorage.setItem(DEMO_KEY, '1');
+  showDemoBanner();
+}
+function disableDemoMode() {
+  DEMO.enabled = false;
+  localStorage.removeItem(DEMO_KEY);
+  const b = $('demoBanner'); if (b) b.remove();
+}
+function showDemoBanner() {
+  if ($('demoBanner')) return;
+  DEMO.bannerShown = true;
+  const b = el('div', 'err-box');
+  b.style.cssText = 'background:var(--amber-bg);border:1px solid #FDE68A;color:#92400E;margin-bottom:18px';
+  b.appendChild(el('b', null, 'Demo data — backend not running'));
+  b.appendChild(document.createTextNode(' Verdicts, fingerprints and history below are illustrative fixtures, not live results.'));
+  const btn = el('button', 'btn btn-secondary btn-sm', 'Retry connection');
+  btn.style.marginLeft = '10px';
+  btn.onclick = async () => {
+    btn.disabled = true;
+    btn.textContent = 'Checking…';
+    try {
+      const res = await fetch(API_BASE + '/api/health', { headers: { 'Accept': 'application/json' } });
+      if (!res.ok) throw new Error('no backend');
+      // A real backend answered. Leave demo mode and load live data.
+      disableDemoMode();
+      toast('Backend connected — loading live data.');
+      await ensureSession();
+      loadOverview();
+      refreshBadges();
+    } catch (e) {
+      // Still no backend. STAY in demo mode and keep the banner.
+      DEMO.enabled = true;
+      btn.disabled = false;
+      btn.textContent = 'Retry connection';
+      toast('Still no backend on this origin — staying in demo mode.', true);
+      loadOverview();
+    }
+  };
+  b.appendChild(btn);
+  b.id = 'demoBanner';
+  $('main').insertBefore(b, $('main').firstChild);
+}
+/* ---------- mock data (demo mode only) ----------
+   Values are illustrative fixtures for exploring the interface. They are NOT
+   real assessment results and are labelled as such everywhere they surface. */
+const MOCK_FP_A = 'sha256:680c339878ec5f1904830612becab6a1e1fc0e802860487aacd424b35cc2ac5d';
+const MOCK_FP_B = 'sha256:9ffdba347e93272f6f4cacd25f81cc919db8b7ae50b5781bee45e92a2926d361';
+const MOCK_COMP_ID = 'c0mp0nent-demo-0001';
+const MOCK_VER_ID = 'v3rs10n-demo-0001';
+const MOCK_ASSESS_ID = 'ass3ss-demo-0001';
+const MOCK_REVIEW_ID = 'r3v13w-demo-0001';
+const mockIso = (h) => new Date(Date.now() - h * 3600000).toISOString();
+
+const MOCK_SCOPES = [
+  { scope: 'repo:read', confidence: 'declared', source: 'manifest', reason: "Operator declared capability 'read_repo'" },
+  { scope: 'repo:write', confidence: 'declared', source: 'manifest', reason: "Operator declared capability 'write_repo'" }
+];
+
+const MOCK_STAGES = [
+  { key: 'identify', label: 'Identifying component', status: 'done', detail: 'repo-tools 1.4.2' },
+  { key: 'dependencies', label: 'Checking dependencies', status: 'done', detail: '14 packages' },
+  { key: 'capabilities', label: 'Checking capabilities', status: 'done', detail: '2 tools' },
+  { key: 'permissions', label: 'Checking permissions', status: 'done', detail: '2 scopes derived' },
+  { key: 'provenance', label: 'Verifying source', status: 'done', detail: 'Fixture signature matched' },
+  { key: 'correlate', label: 'Correlating risks', status: 'done', detail: '18% coverage unknown' },
+  { key: 'evaluate', label: 'Applying your policy', status: 'done', detail: 'repo-write-requires-approval' }
+];
+
+const MOCK_EVIDENCE = [
+  { kind: 'source_integrity', source: 'trustgate', provenance: 'fixture', status: 'verified', hash: MOCK_FP_A, retrieved_at: mockIso(2), data: { signature: 'sha256:9f2c…a41b', fixture: 'repo-tools-mcp@v1.4.1.sig' } },
+  { kind: 'dependencies', source: 'npm', provenance: 'stubbed', status: 'verified', hash: 'b1946ac9…', retrieved_at: mockIso(2), data: { count: 14, critical: 0, high: 1 } },
+  { kind: 'osv', source: 'osv', provenance: 'live_external', status: 'verified', hash: '9c1f2a55…', retrieved_at: mockIso(2), data: { findings: 0, queried: 14 } },
+  { kind: 'permissions', source: 'trustgate', provenance: 'fixture', status: 'verified', hash: '77d0e3b1…', retrieved_at: mockIso(2), data: { scopes: ['repo:read', 'repo:write'] } }
+];
+
+const MOCK_COVERAGE = { verified_pct: 82, unknown_pct: 18, failed_pct: 0, unknown_reasons: ['Runtime behaviour cannot be observed — static analysis only.'] };
+
+/* Functions are assigned AFTER the literal so no self-reference is evaluated
+   while MOCK is still in its temporal dead zone. */
+const MOCK = {
+  fpA: MOCK_FP_A, fpB: MOCK_FP_B,
+  compId: MOCK_COMP_ID, verId: MOCK_VER_ID,
+  assessId: MOCK_ASSESS_ID, reviewId: MOCK_REVIEW_ID,
+  iso: mockIso, scopes: MOCK_SCOPES, stages: MOCK_STAGES,
+  evidence: MOCK_EVIDENCE, coverage: MOCK_COVERAGE
+};
+
+MOCK.assessment = (status) => ({
+  assessment_id: MOCK_ASSESS_ID, component_id: MOCK_COMP_ID, version_id: MOCK_VER_ID,
+  status: status || 'completed', progress: status === 'running' ? 43 : 100,
+  current_stage: status === 'running' ? 'permissions' : null,
+  stages: MOCK_STAGES,
+  verdict: 'review', verdict_label: 'Needs review — permissions have expanded since approval',
+  verdict_rule_id: 'repo-write-requires-approval',
+  verdict_reason: 'This version can write to repositories, which requires human approval.',
+  requires_human_approval: true,
+  coverage: MOCK_COVERAGE,
+  scopes: MOCK_SCOPES, unknown_scopes: [],
+  evidence: MOCK_EVIDENCE, findings: [],
+  explanation: { text: 'This update gives the tool more power than you approved. The decision above comes from policy checks, not from AI.', source: 'template', is_ai: false },
+  fingerprint: MOCK_FP_B, demo: true
+});
+
+MOCK.components = () => ({
+  items: [
+    { component_id: MOCK_COMP_ID, name: 'repo-tools', component_type: 'mcp', source: 'github.com/acme/repo-tools-mcp', current_version: '1.4.2', fingerprint: MOCK_FP_B, verdict: 'review', verdict_rule_id: 'repo-write-requires-approval', scope_summary: ['repo:read', 'repo:write'], has_material_change: true, pending_review: true, last_assessed_at: mockIso(2) },
+    { component_id: 'c0mp-0002', name: 'pdf-parser', component_type: 'package', source: 'npm:pdf-parser', current_version: '4.2.1', fingerprint: 'sha256:11ab44…9c02', verdict: 'allow', verdict_rule_id: 'read-scope-allow', scope_summary: ['fs:read'], has_material_change: false, pending_review: false, last_assessed_at: mockIso(26) },
+    { component_id: 'c0mp-0003', name: 'data-sync-mcp', component_type: 'mcp', source: 'github.com/acme/data-sync', current_version: '1.4.0', fingerprint: 'sha256:55cf19…3e70', verdict: 'block', verdict_rule_id: 'unverified-source', scope_summary: ['repo:read'], has_material_change: false, pending_review: false, last_assessed_at: mockIso(50) }
+  ], total: 3, limit: 100, offset: 0, demo: true
+});
+
+MOCK.overview = () => ({
+  counts: { allow: 1, review: 1, block: 1, components: 3 },
+  attention: [
+    { title: 'Material change — repo-tools v1.4.2', reason: 'Permissions expanded: read-only → read + write. Reassessment required.', severity: 'critical', cta: 'Review this change', view: 'change', component_id: MOCK_COMP_ID },
+    { title: '1 review waiting for a human decision', reason: 'repo-tools-mcp permission expansion · Waiting 2 hours', severity: 'warning', cta: 'Open Reviews', view: 'reviews' }
+  ],
+  recent_activity: [
+    { summary: 'repo-tools-mcp changed to v1.4.2', created_at: mockIso(2) },
+    { summary: 'pdf-parser allowed', created_at: mockIso(26) },
+    { summary: 'data-sync-mcp blocked', created_at: mockIso(50) }
+  ],
+  policy: { mandatory_axes: ['source_integrity', 'permissions'] }, demo: true
+});
+
+MOCK.passport = () => ({
+  identity: { component_id: MOCK_COMP_ID, name: 'repo-tools', component_type: 'mcp', source: 'github.com/acme/repo-tools-mcp', component_key: 'sha256:demo…0001', created_at: mockIso(30) },
+  current_version: { version_id: MOCK_VER_ID, version_label: '1.4.2', fingerprint: MOCK_FP_B, created_at: mockIso(2), input_form: 'manifest' },
+  versions: [
+    { version_id: MOCK_VER_ID, version_label: '1.4.2', fingerprint: MOCK_FP_B, is_baseline: false, created_at: mockIso(2) },
+    { version_id: 'v3rs10n-demo-0000', version_label: '1.4.1', fingerprint: MOCK_FP_A, is_baseline: true, created_at: mockIso(30) }
+  ],
+  baseline: { version_id: 'v3rs10n-demo-0000', version_label: '1.4.1', fingerprint: MOCK_FP_A, approved_by: 'reviewer@demo.local', approved_at: mockIso(28), superseded: false },
+  scopes: MOCK_SCOPES, unknown_scopes: [],
+  dependencies: { count: 14, critical: 0, high: 1, packages: [] },
+  evidence: MOCK_EVIDENCE, coverage: MOCK_COVERAGE,
+  current_decision: { verdict: 'review', rule_id: 'repo-write-requires-approval', reason: 'This version can write to repositories, which requires human approval.', actor: 'system', created_at: mockIso(2), requires_human_approval: true },
+  decisions: [
+    { verdict: 'review', rule_id: 'repo-write-requires-approval', source: 'system', actor: 'system', created_at: mockIso(2), reason: 'This version can write to repositories, which requires human approval.' },
+    { verdict: 'allow', rule_id: 'read-scope-allow', source: 'system', actor: 'system', created_at: mockIso(30), reason: 'All mandatory evidence present and no write scope.' }
+  ],
+  review: { pending: true, review_id: MOCK_REVIEW_ID, required_reason: true, allowed_decisions: ['approve', 'request_changes', 'block'] },
+  audit: [
+    { seq: 4, action: 'change_detected', actor: 'system', created_at: mockIso(2), hash: '9c1f2a55…' },
+    { seq: 3, action: 'component_registered', actor: 'developer@demo.local', created_at: mockIso(2), hash: '7a2e4410…' }
+  ], demo: true
+});
+
+MOCK.changes = () => ({
+  material_changes: [{
+    id: 'ch4nge-demo-0001', materiality: 'material',
+    from_version: '1.4.1', to_version: '1.4.2',
+    from_fingerprint: MOCK_FP_A, to_fingerprint: MOCK_FP_B,
+    before_scopes: ['repo:read'], after_scopes: ['repo:read', 'repo:write'],
+    added_scopes: ['repo:write'], removed_scopes: [],
+    changed_fields: ['scopes', 'version_label'], identity_changed: false,
+    why_it_matters: 'This version can modify repositories. Your previous approval only covered reading them.',
+    reassessment_id: MOCK_ASSESS_ID, detected_at: mockIso(2)
+  }], demo: true
+});
+
+MOCK.reviews = () => ({
+  pending: [{
+    review_id: MOCK_REVIEW_ID, component_id: MOCK_COMP_ID, component_name: 'repo-tools',
+    version_label: '1.4.2', verdict: 'review', rule_id: 'repo-write-requires-approval',
+    reason: 'This version can write to repositories, which requires human approval.',
+    added_scopes: ['repo:write'], removed_scopes: [],
+    requires_reason: true, allowed_decisions: ['approve', 'request_changes', 'block'],
+    waiting_since: mockIso(2), assigned_role: 'reviewer'
+  }],
+  decided: [
+    { review_id: 'r3v-0002', component_name: 'pdf-parser', version_label: '4.2.1', decision: 'approve', actor: 'reviewer@demo.local', reason: 'Standard parser, no elevated scopes.', decided_at: mockIso(26) }
+  ], demo: true
+});
+
+MOCK.audit = () => ({
+  items: [
+    { seq: 4, action: 'change_detected', entity_type: 'material_change', entity_id: 'ch4nge-0001', component_name: 'repo-tools', actor: 'system', actor_role: null, payload: { added_scopes: ['repo:write'] }, prev_hash: '7a2e4410…', hash: '9c1f2a55…', created_at: mockIso(2) },
+    { seq: 3, action: 'component_registered', entity_type: 'component', entity_id: MOCK_COMP_ID, component_name: 'repo-tools', actor: 'developer@demo.local', actor_role: 'developer', payload: { version: '1.4.2' }, prev_hash: 'a1b2c3d4…', hash: '7a2e4410…', created_at: mockIso(2) },
+    { seq: 2, action: 'assessment_completed', entity_type: 'assessment', entity_id: MOCK_ASSESS_ID, component_name: 'pdf-parser', actor: 'system', actor_role: null, payload: { verdict: 'allow' }, prev_hash: 'f0e1d2c3…', hash: 'a1b2c3d4…', created_at: mockIso(26) }
+  ],
+  total: 3, limit: 100, offset: 0,
+  chain: { valid: true, length: 3, checked_up_to_seq: 3, broken_at_seq: null, verified_at: mockIso(0) },
+  demo: true
+});
+
+const A = {
+  login: (email, password) => api('POST', '/api/auth/login', { body: { email, password } }),
+  me: () => api('GET', '/api/auth/me'),
+  detect: (source) => api('POST', '/api/components/detect', { body: { source } }),
+  register: (body, key) => api('POST', '/api/components', { body, idempotencyKey: key }),
+  listComponents: () => api('GET', '/api/components?limit=100&offset=0'),
+  passport: (id) => api('GET', '/api/components/' + id + '/passport'),
+  changes: (id) => api('GET', '/api/components/' + id + '/changes'),
+  reassess: (id) => api('POST', '/api/components/' + id + '/reassess', { body: {} }),
+  assessment: (id) => api('GET', '/api/assessments/' + id),
+  reviews: () => api('GET', '/api/reviews'),
+  decide: (id, body, key) => api('POST', '/api/reviews/' + id + '/decision', { body, idempotencyKey: key }),
+  audit: () => api('GET', '/api/audit?limit=100&offset=0')
+};
+
+/* ---------- toast / modal ---------- */
+let toastTimer = null;
+function toast(msg, isError) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isError ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = 'toast'; }, 4200);
+}
+let lastFocused = null;
+function openModal(title, bodyNode, submitLabel) {
+  lastFocused = document.activeElement;
+  $('modalTitle').textContent = title;
+  const body = $('modalBody'); clear(body); body.appendChild(bodyNode);
+  $('modalSubmit').textContent = submitLabel || 'Submit decision';
+  $('modalBg').classList.add('show');
+  const first = body.querySelector('textarea,select,input,button');
+  if (first) first.focus();
+  else $('modalSubmit').focus();
+}
+function closeModal() {
+  $('modalBg').classList.remove('show');
+  if (lastFocused && lastFocused.focus) lastFocused.focus();
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('modalBg').classList.contains('show')) closeModal();
+  if (e.key === 'Tab' && $('modalBg').classList.contains('show')) {
+    const f = $('modalBody').querySelectorAll('textarea,select,input,button,[tabindex]:not([tabindex="-1"])');
+    const list = Array.from(f).concat([$('modalCancel'), $('modalSubmit')]);
+    if (!list.length) return;
+    const first = list[0], last = list[list.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+
+/* ---------- router ---------- */
+const VIEWS = {
+  overview: 'view-overview', components: 'view-components', register: 'view-register',
+  assessment: 'view-assessment', report: 'view-report', passport: 'view-passport',
+  change: 'view-change', changes: 'view-change', reviews: 'view-reviews',
+  audit: 'view-audit', settings: 'view-settings'
+};
+let pendingComponentId = null;
+function go(v, componentId) {
+  if (state.pollTimer) { clearInterval(state.pollTimer); state.pollTimer = null; }
+  document.querySelectorAll('.view').forEach(s => s.classList.remove('active'));
+  const target = VIEWS[v] || 'view-overview';
+  $(target).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n =>
+    n.classList.toggle('active', n.dataset.view === v || (v === 'change' && n.dataset.view === 'changes')));
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (componentId) pendingComponentId = componentId;
+  const loader = { overview: loadOverview, components: loadComponents, reviews: loadReviews,
+    audit: loadAudit, settings: loadSettings,
+    report: () => { if (state.assessmentId) loadReport(state.assessmentId); } };
+  if (loader[v]) loader[v]();
+  if (v === 'passport' && pendingComponentId) loadPassport(pendingComponentId);
+  if (v === 'change' && pendingComponentId) loadChanges(pendingComponentId);
+}
+document.querySelectorAll('[data-view]').forEach(b =>
+  b.addEventListener('click', () => go(b.dataset.view)));
+
+/* ---------- session / auth ---------- */
+async function switchRole(role) {
+  const creds = {
+    developer: ['developer@demo.local', 'demo-developer-2026'],
+    reviewer: ['reviewer@demo.local', 'demo-reviewer-2026'],
+    admin: ['admin@demo.local', 'demo-admin-2026']
+  }[role];
+  if (!creds) return;
+  if (DEMO.enabled) {
+    state.user = { email: creds[0], role: role, tenant_id: 'demo', tenant_name: 'demo' };
+    state.role = role; renderSession();
+    toast('Demo mode — signed in as ' + role + ' (no backend call made).');
+    return;
+  }
+  try {
+    const r = await A.login(creds[0], creds[1]);
+    state.token = r.access_token; state.user = r.user; state.role = r.user.role;
+    localStorage.setItem(TOKEN_KEY, r.access_token);
+    localStorage.setItem(ROLE_KEY, r.user.role);
+    renderSession();
+    toast('Signed in as ' + r.user.email + ' (' + r.user.role + ')');
+    refreshBadges();
+  } catch (e) { toast(e.message || 'Sign-in failed', true); }
+}
+function renderSession() {
+  $('sessionName').textContent = state.user ? state.user.email : 'Not signed in';
+  $('sessionRole').textContent = state.user ? ' · ' + state.user.role : '';
+  document.querySelectorAll('.role-switch button').forEach(b =>
+    b.classList.toggle('active', b.dataset.role === state.role));
+}
+async function ensureSession() {
+  const saved = localStorage.getItem(TOKEN_KEY);
+  if (localStorage.getItem(DEMO_KEY) === '1') {
+    DEMO.enabled = true;
+    state.user = { email: 'developer@demo.local', role: localStorage.getItem(ROLE_KEY) || 'developer', tenant_id: 'demo', tenant_name: 'demo' };
+    state.role = state.user.role; renderSession(); showDemoBanner();
+    return true;
+  }
+  if (saved) {
+    state.token = saved; state.role = localStorage.getItem(ROLE_KEY);
+    try {
+      const me = await A.me();
+      state.user = me.user; state.role = me.user.role;
+      renderSession(); return true;
+    } catch (e) { state.token = null; localStorage.removeItem(TOKEN_KEY); }
+  }
+  await switchRole('developer');
+  return !!state.token;
+}
+
+/* ---------- shared render helpers ---------- */
+function skeletonList(n) {
+  const f = document.createElement('div');
+  for (let i = 0; i < (n || 4); i++) {
+    const s = el('div', 'skel'); s.style.width = (95 - i * 9) + '%'; f.appendChild(s);
+  }
+  return f;
+}
+function emptyState(title, msg, btnLabel, onClick) {
+  const w = el('div', 'card'); const s = el('div', 'state');
+  s.appendChild(el('h3', null, title)); s.appendChild(el('p', null, msg));
+  if (btnLabel) { const b = el('button', 'btn btn-primary', btnLabel); b.onclick = onClick; s.appendChild(b); }
+  w.appendChild(s); return w;
+}
+function errorBox(err, retry) {
+  const w = el('div', 'card');
+  const b = el('div', 'err-box');
+  const code = err.code || 'Error';
+  // Never surface a raw HTTP status to the user — translate it.
+  const friendly = /^HTTP_\d+$/.test(code)
+    ? 'The server could not complete this request.'
+    : (code === 'NETWORK' ? 'Cannot reach the server' : code);
+  b.appendChild(el('b', null, friendly));
+  const msg = /^Request failed \(/.test(err.message || '')
+    ? 'The server did not respond as expected.'
+    : (err.message || 'Something went wrong.');
+  b.appendChild(document.createTextNode(msg));
+  if (err.detail && typeof err.detail === 'object') {
+    b.appendChild(el('div', null, Object.entries(err.detail).map(([k, v]) => k + ': ' + v).join(' · ')));
+  }
+  w.appendChild(b);
+  if (retry) { const btn = el('button', 'btn btn-secondary btn-sm', 'Try again'); btn.onclick = retry; w.appendChild(btn); }
+  return w;
+}
+function verdictPill(v) {
+  if (v === 'allow') return el('span', 'pill pill-allow', '✓ Allowed');
+  if (v === 'review') return el('span', 'pill pill-review', '⚠ Needs review');
+  if (v === 'block') return el('span', 'pill pill-block', '⛔ Blocked');
+  return el('span', 'pill pill-unknown', '— Not assessed');
+}
+function scopeLine(s) {
+  const p = el('div', 'perm ' + (s.confidence === 'unknown' ? 'unk' : 'same'));
+  p.appendChild(document.createTextNode(s.scope));
+  const c = el('span', 'prov ' + (s.confidence === 'declared' ? 'prov-live' : s.confidence === 'inferred' ? 'prov-fixture' : 'prov-unk'));
+  c.textContent = s.confidence;
+  p.appendChild(c);
+  if (s.reason) { const r = el('small', null, ' — ' + s.reason); r.style.color = 'var(--muted)'; p.appendChild(r); }
+  return p;
+}
+function provBadge(p) {
+  const map = { live_external: 'prov-live', fixture: 'prov-fixture', stubbed: 'prov-stub', unknown: 'prov-unk' };
+  const b = el('span', 'prov ' + (map[p] || 'prov-unk'));
+  b.textContent = p;
+  return b;
+}
+function coverageBar(cov) {
+  const w = el('div');
+  const bar = el('div', 'coverage');
+  const v = el('div', 'cov-ok'); v.style.width = fmt.pct(cov.verified_pct) + '%'; bar.appendChild(v);
+  const u = el('div', 'cov-unk'); u.style.width = fmt.pct(cov.unknown_pct) + '%'; bar.appendChild(u);
+  const f = el('div', 'cov-fail'); f.style.width = fmt.pct(cov.failed_pct || 0) + '%'; bar.appendChild(f);
+  w.appendChild(bar);
+  const lg = el('div', 'legend');
+  [['Verified', 'var(--teal)'], ['Unknown', '#CBD5E1'], ['Failed', 'var(--red)']].forEach(([t, c]) => {
+    const s = el('span'); const i = el('i'); i.style.background = c; s.appendChild(i);
+    s.appendChild(document.createTextNode(' ' + t)); lg.appendChild(s);
+  });
+  w.appendChild(lg);
+  return w;
+}
+
+/* ---------- S1 Overview ---------- */
+async function loadOverview() {
+  const body = $('overviewBody'); clear(body);
+  body.appendChild(skeletonList(5));
+  try {
+    const o = DEMO.enabled ? MOCK.overview() : await api('GET', '/api/overview');
+    state.overview = o; clear(body);
+    $('overviewSub').textContent = 'What needs your attention today · ' + fmt.ist(new Date().toISOString());
+    (o.attention || []).forEach(a => {
+      const c = el('div', 'card attention' + (a.severity === 'critical' ? ' crit' : ''));
+      const r = el('div', 'att-row'); const left = el('div');
+      left.appendChild(el('h3', null, a.title)); left.appendChild(el('p', null, a.reason));
+      r.appendChild(left);
+      const b = el('button', 'btn btn-primary btn-sm', a.cta || 'Open');
+      b.onclick = () => { if (a.component_id) go(a.view === 'changes' ? 'change' : a.view || 'components', a.component_id); else go(a.view || 'overview'); };
+      r.appendChild(b); c.appendChild(r); body.appendChild(c);
+    });
+    const counts = o.counts || {};
+    const grid = el('div', 'grid4');
+    [['allow', '✓ Allowed', 'var(--teal-d)'], ['review', '⚠ Needs review', 'var(--amber)'],
+     ['block', '⛔ Blocked', 'var(--red)'], ['components', 'Components', 'var(--ink)']].forEach(([k, l, c]) => {
+      const card = el('div', 'card');
+      const n = el('div', 'stat-num', counts[k] !== undefined ? counts[k] : 0);
+      n.style.color = c; card.appendChild(n); card.appendChild(el('div', 'stat-lbl', l));
+      grid.appendChild(card);
+    });
+    body.appendChild(grid);
+    const g2 = el('div', 'grid2');
+    const act = el('div', 'card'); act.appendChild(el('h3', null, 'Recent activity'));
+    const al = el('div'); al.style.cssText = 'font-size:14px;color:var(--slate);margin-top:8px';
+    if (!(o.recent_activity || []).length) al.textContent = 'No activity yet.';
+    (o.recent_activity || []).forEach(a => {
+      const line = el('div', null, '• ' + a.summary + ' — ' + fmt.ago(a.created_at));
+      line.style.marginBottom = '4px'; al.appendChild(line);
+    });
+    act.appendChild(al);
+    const qa = el('div', 'card'); qa.appendChild(el('h3', null, 'Quick actions'));
+    const qb = el('div'); qb.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;margin-top:10px';
+    [['Register component', 'register'], ['View changes', 'change'], ['Open reviews', 'reviews']].forEach(([l, v]) => {
+      const b = el('button', 'btn btn-secondary btn-sm', l); b.onclick = () => go(v); qb.appendChild(b);
+    });
+    qa.appendChild(qb);
+    g2.appendChild(act); g2.appendChild(qa); body.appendChild(g2);
+    refreshBadges();
+  } catch (e) {
+    // If the backend vanished mid-session, fall back to demo data rather than
+    // showing a raw error while the banner still claims demo mode.
+    if (!DEMO.enabled) { enableDemoMode(); return loadOverview(); }
+    clear(body); body.appendChild(errorBox(e, loadOverview));
+  }
+}
+async function refreshBadges() {
+  try {
+    const r = DEMO.enabled ? MOCK.reviews() : await A.reviews();
+    const n = (r.pending || []).length;
+    $('badgeReviews').textContent = n ? String(n) : '';
+    const cs = DEMO.enabled ? MOCK.components() : await api('GET', '/api/components?limit=100&offset=0');
+    const m = (cs.items || []).filter(c => c.has_material_change).length;
+    $('badgeChanges').textContent = m ? String(m) : '';
+  } catch (e) { /* badges are non-critical */ }
+}
+
+/* ---------- S2 Components ---------- */
+async function loadComponents() {
+  const body = $('componentsBody'); clear(body);
+  const card = el('div', 'card'); card.style.padding = '0'; card.style.overflow = 'auto';
+  card.appendChild(skeletonList(5)); body.appendChild(card);
+  try {
+    const r = DEMO.enabled ? MOCK.components() : await api('GET', '/api/components?limit=100&offset=0');
+    state.components = r.items || []; clear(card);
+    if (!state.components.length) {
+      clear(body);
+      body.appendChild(emptyState('No components yet',
+        'Register your first component to get a real security decision.',
+        '+ Register component', () => go('register')));
+      return;
+    }
+    const tbl = el('table');
+    const thead = el('thead'); const hr = el('tr');
+    ['Component', 'Type', 'Version', 'Verdict', 'Last checked', ''].forEach(h => hr.appendChild(el('th', null, h)));
+    thead.appendChild(hr); tbl.appendChild(thead);
+    const tb = el('tbody');
+    state.components.forEach(c => {
+      const tr = el('tr', 'clickable');
+      const nameTd = el('td'); const b = el('b', null, c.name); nameTd.appendChild(b);
+      nameTd.appendChild(el('div', null, c.source)).style.cssText = 'color:var(--muted);font-size:12px';
+      tr.appendChild(nameTd);
+      tr.appendChild(el('td', null, c.component_type === 'mcp' ? 'MCP server' : 'Package'));
+      tr.appendChild(el('td', 'mono', c.current_version || '—'));
+      const vt = el('td'); vt.appendChild(verdictPill(c.verdict)); tr.appendChild(vt);
+      tr.appendChild(el('td', null, fmt.ago(c.last_assessed_at)));
+      const at = el('td', null, '→'); tr.appendChild(at);
+      tr.onclick = () => go('passport', c.component_id);
+      tb.appendChild(tr);
+    });
+    tbl.appendChild(tb); card.appendChild(tbl); body.appendChild(card);
+  } catch (e) {
+    if (!DEMO.enabled) { enableDemoMode(); return loadComponents(); }
+    clear(card); card.appendChild(errorBox(e, loadComponents));
+  }
+}
+
+/* ---------- S3 Register ---------- */
+function switchRegisterTab(tab) {
+  state.registerTab = tab;
+  $('tabMcp').classList.toggle('active', tab === 'mcp');
+  $('tabPkg').classList.toggle('active', tab === 'package');
+  $('tabMcp').setAttribute('aria-selected', tab === 'mcp' ? 'true' : 'false');
+  $('tabPkg').setAttribute('aria-selected', tab === 'package' ? 'true' : 'false');
+  $('regMcp').hidden = tab !== 'mcp';
+  $('regPkg').hidden = tab !== 'package';
+  $('detectChip').textContent = 'Not checked yet';
+  $('detectChip').className = 'pill pill-unknown';
+}
+function readMcpFile(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  if (file.size > 262144) { toast('That file is larger than 256 KB.', true); return; }
+  const r = new FileReader();
+  r.onload = () => { $('mcpConfig').value = r.result; detectType(); };
+  r.onerror = () => toast('Could not read that file.', true);
+  r.readAsText(file);
+}
+let detectTimer = null;
+function demoDetect(src) {
+  // Local heuristic used only in demo mode (no backend available).
+  try {
+    const parsed = JSON.parse(src);
+    if (parsed && parsed.mcpServers) {
+      const names = Object.keys(parsed.mcpServers);
+      return { component_type: 'mcp', input_form: 'mcp_config', confidence: 'high',
+               detected_name: names[0] || 'mcp-server', detected_version: null, ecosystem: null,
+               reason: "Input contains a top-level 'mcpServers' object." };
+    }
+    if (parsed && parsed.capabilities) {
+      return { component_type: 'mcp', input_form: 'manifest', confidence: 'high',
+               detected_name: parsed.server || 'mcp-server', detected_version: parsed.version || null,
+               ecosystem: null, reason: 'Input contains a capability manifest.' };
+    }
+  } catch (e) { /* not JSON */ }
+  const m = src.trim().match(/^([\w.-]+):([\w.-]+)@(.+)$/);
+  if (m) return { component_type: 'package', input_form: 'package', confidence: 'high',
+    detected_name: m[2], detected_version: m[3], ecosystem: m[1],
+    reason: 'Input matches ecosystem:name@version.' };
+  return { component_type: 'mcp', input_form: 'mcp_config', confidence: 'low',
+           detected_name: 'mcp-server', detected_version: null, ecosystem: null,
+           reason: 'Could not identify confidently.' };
+}
+function detectType() {
+  clearTimeout(detectTimer);
+  const src = $('mcpConfig').value;
+  const chip = $('detectChip');
+  if (!src.trim()) { chip.textContent = 'Paste a configuration first'; chip.className = 'pill pill-unknown'; return; }
+  chip.textContent = 'Checking…'; chip.className = 'pill pill-unknown';
+  detectTimer = setTimeout(async () => {
+    try {
+      const d = DEMO.enabled ? demoDetect(src) : await A.detect(src);
+      chip.textContent = '✓ Detected: ' + (d.detected_name || d.component_type) +
+        (d.detected_version ? ' ' + d.detected_version : '');
+      chip.className = 'pill pill-allow';
+      chip.title = d.reason || '';
+      renderPreview();
+    } catch (e) {
+      chip.textContent = "We couldn't identify this — you can still continue";
+      chip.className = 'pill pill-review';
+    }
+  }, 350);
+}
+function renderPreview() {
+  const w = $('regPreview'); clear(w);
+  const src = state.registerTab === 'mcp' ? $('mcpConfig').value : '';
+  if (!src.trim()) return;
+  const c = el('div', 'hint'); c.style.marginBottom = '14px';
+  c.appendChild(el('b', null, 'Before we start: '));
+  c.appendChild(document.createTextNode(
+    'We will read this configuration, derive the permissions it implies, and check it against your policy. ' +
+    'We never install or run your component.'));
+  w.appendChild(c);
+}
+async function submitRegistration() {
+  const btn = $('btnCheck'); btn.disabled = true;
+  const errBox = $('mcpConfigErr'); errBox.hidden = true;
+  let body;
+  try {
+    if (state.registerTab === 'mcp') {
+      const src = $('mcpConfig').value.trim();
+      if (!src) { throw { code: 'VALIDATION_ERROR', message: 'Paste an MCP configuration first.' }; }
+      try { JSON.parse(src); }
+      catch (e) { throw { code: 'VALIDATION_ERROR', message: 'That is not valid JSON. Check for a missing comma or quote.' }; }
+      body = { component_type: 'mcp', input_form: 'mcp_config', source: src };
+      const v = $('mcpVersion').value.trim();
+      if (v) body.version_label = v;
+    } else {
+      const eco = $('pkgEco').value, name = $('pkgName').value.trim(), ver = $('pkgVersion').value.trim();
+      if (!name) throw { code: 'VALIDATION_ERROR', message: 'Enter a package name.' };
+      if (!ver) throw { code: 'VALIDATION_ERROR', message: 'Enter a package version.' };
+      body = { component_type: 'package', input_form: 'package', ecosystem: eco, source: eco + ':' + name + '@' + ver, version_label: ver };
+    }
+  } catch (e) {
+    btn.disabled = false;
+    errBox.hidden = false; errBox.textContent = e.message;
+    toast(e.message, true); return;
+  }
+  try {
+    if (DEMO.enabled) {
+      // Demo mode: show the assessment flow using the labelled fixture, and
+      // make clear that nothing was actually registered or persisted.
+      state.assessmentId = MOCK_ASSESS_ID;
+      pendingComponentId = MOCK_COMP_ID;
+      btn.disabled = false;
+      toast('Demo mode — nothing was registered or persisted (no backend).');
+      go('assessment');
+      renderAssessment(MOCK.assessment('running'));
+      setTimeout(() => { renderAssessment(MOCK.assessment('completed')); go('report'); }, 1600);
+      return;
+    }
+    const r = await A.register(body, uuid());
+    state.assessmentId = r.assessment_id;
+    pendingComponentId = r.component_id;
+    toast(r.duplicate ? 'Already registered — showing the existing assessment.' : 'Registered. Assessment queued.');
+    go('assessment');
+    pollAssessment(r.assessment_id, r.component_id);
+  } catch (e) {
+    btn.disabled = false;
+    errBox.hidden = false; errBox.textContent = e.message;
+    toast(e.message, true);
+  }
+}
+
+/* ---------- S4 Assessment (real polling, no simulation) ---------- */
+async function pollAssessment(id, componentId) {
+  clearInterval(state.pollTimer);
+  const tick = async () => {
+    try {
+      const a = DEMO.enabled ? MOCK.assessment('running') : await A.assessment(id);
+      renderAssessment(a);
+      if (a.status === 'completed') {
+        clearInterval(state.pollTimer); state.pollTimer = null;
+        setTimeout(() => go('report'), 600);
+      } else if (a.status === 'failed') {
+        clearInterval(state.pollTimer); state.pollTimer = null;
+      }
+    } catch (e) {
+      clearInterval(state.pollTimer); state.pollTimer = null;
+      const eb = $('assessErr'); clear(eb);
+      eb.appendChild(errorBox(e, () => pollAssessment(id, componentId)));
+    }
+  };
+  await tick();
+  state.pollTimer = setInterval(tick, 1500);
+}
+function renderAssessment(a) {
+  $('assessSub').textContent = (a.component_id ? 'Component ' + a.component_id.slice(0, 8) + ' · ' : '') +
+    'Status: ' + a.status + (a.current_stage ? ' · ' + a.current_stage : '');
+  $('progBar').style.width = (a.progress || 0) + '%';
+  const box = $('stages'); clear(box);
+  (a.stages || []).forEach(s => {
+    const d = el('div', 'stage ' + (s.status === 'done' ? 'done' : s.status === 'running' ? 'run' : s.status === 'failed' ? 'failed' : ''));
+    const ic = el('div', 'stage-ic', s.status === 'done' ? '✓' : s.status === 'failed' ? '!' : '');
+    d.appendChild(ic);
+    const t = el('div'); t.appendChild(el('b', null, s.label));
+    if (s.detail) t.appendChild(el('small', null, s.detail));
+    d.appendChild(t); box.appendChild(d);
+  });
+  const acts = $('assessActions'); clear(acts);
+  const eb = $('assessErr'); clear(eb);
+  if (a.status === 'failed') {
+    eb.appendChild(errorBox(a.error || { code: 'FAILED', message: 'The assessment failed.' },
+      () => pollAssessment(a.assessment_id, pendingComponentId)));
+    const retry = el('button', 'btn btn-secondary', 'Retry assessment'); retry.onclick = () => pollAssessment(a.assessment_id, pendingComponentId);
+    acts.appendChild(retry);
+  } else if (a.status === 'queued') {
+    acts.appendChild(el('span', null, 'Queued. This usually takes a few seconds.'));
+  }
+}
+
+/* ---------- S5 Report ---------- */
+async function loadReport(assessmentId) {
+  const body = $('reportBody'); clear(body); body.appendChild(skeletonList(6));
+  try {
+    const a = DEMO.enabled ? MOCK.assessment('completed') : await A.assessment(assessmentId);
+    clear(body);
+    $('reportSub').textContent = 'Component ' + (a.component_id || '').slice(0, 8) +
+      ' · Version ' + (a.version_id || '').slice(0, 8) + ' · Fingerprint ' + fmt.fp(a.fingerprint);
+    const vc = a.verdict === 'allow' ? 'verdict-allow' : a.verdict === 'block' ? 'verdict-block' : 'verdict-review';
+    const sc = a.verdict === 'allow' ? 'seal-allow' : a.verdict === 'block' ? 'seal-block' : 'seal-review';
+    const banner = el('div', 'verdict-banner ' + vc);
+    banner.appendChild(el('div', 'seal ' + sc, a.verdict === 'allow' ? '✓' : a.verdict === 'block' ? '×' : '!'));
+    const btxt = el('div');
+    btxt.appendChild(el('h2', null, a.verdict_label || 'Assessment complete'));
+    btxt.appendChild(el('p', null, a.verdict_reason || ''));
+    if (a.verdict_rule_id) {
+      const rr = el('div', 'rule-ref'); rr.appendChild(document.createTextNode('Rule that fired: '));
+      rr.appendChild(el('code', null, a.verdict_rule_id)); btxt.appendChild(rr);
+    }
+    if (a.requires_human_approval) {
+      const wa = el('div', 'rule-ref');
+      wa.appendChild(el('span', 'pill pill-review', '⚠ A human reviewer must approve this'));
+      btxt.appendChild(wa);
+    }
+    banner.appendChild(btxt); body.appendChild(banner);
+
+    const cov = el('div', 'card'); cov.appendChild(el('h3', null, 'Evidence coverage'));
+    cov.appendChild(coverageBar(a.coverage || { verified_pct: 0, unknown_pct: 0, failed_pct: 0 }));
+    const reasons = a.coverage && a.coverage.unknown_reasons;
+    if (reasons && reasons.length) {
+      const ul = el('ul'); ul.style.cssText = 'margin:12px 0 0;padding-left:18px;color:var(--slate);font-size:13px';
+      reasons.forEach(r => ul.appendChild(el('li', null, r)));
+      cov.appendChild(ul);
+    }
+    body.appendChild(cov);
+
+    if ((a.scopes || []).length) {
+      const sc2 = el('div', 'card'); sc2.appendChild(el('h3', null, 'Permissions derived'));
+      a.scopes.forEach(s => sc2.appendChild(scopeLine(s)));
+      if ((a.unknown_scopes || []).length) {
+        sc2.appendChild(el('h3', null, 'Unmapped capabilities')).style.marginTop = '14px';
+        a.unknown_scopes.forEach(s => sc2.appendChild(scopeLine(s)));
+      }
+      body.appendChild(sc2);
+    }
+
+    const ev = el('div', 'card'); ev.appendChild(el('h3', null, 'Evidence collected'));
+    if (!(a.evidence || []).length) ev.appendChild(el('p', null, 'No evidence blocks were recorded for this assessment.'));
+    (a.evidence || []).forEach(e => {
+      const d = el('details'); const s = el('summary');
+      s.appendChild(document.createTextNode(e.kind.replace(/_/g, ' ') + ' — ' + e.source + ' '));
+      s.appendChild(provBadge(e.provenance));
+      d.appendChild(s);
+      const p = el('p', 'mono'); p.style.cssText = 'margin-top:8px;color:var(--slate);white-space:pre-wrap;word-break:break-all';
+      p.textContent = JSON.stringify(e.data, null, 2);
+      d.appendChild(p);
+      const h = el('small', null, 'Evidence hash: ' + e.hash);
+      h.style.color = 'var(--muted)'; d.appendChild(h);
+      if (e.reason) { const rr = el('div'); rr.style.cssText = 'margin-top:6px;color:var(--amber);font-size:13px'; rr.textContent = e.reason; d.appendChild(rr); }
+      ev.appendChild(d);
+    });
+    body.appendChild(ev);
+
+    if (a.explanation && a.explanation.text) {
+      const ai = el('div', 'ai-card');
+      ai.appendChild(el('span', 'badge-ai', a.explanation.is_ai ? 'AI explanation — not verified evidence' : 'Plain-language summary — not verified evidence'));
+      ai.appendChild(el('p', null, a.explanation.text));
+      body.appendChild(ai);
+    }
+  } catch (e) {
+    if (!DEMO.enabled) { enableDemoMode(); return loadReport(assessmentId); }
+    clear(body); body.appendChild(errorBox(e, () => loadReport(assessmentId)));
+  }
+}
+
+/* ---------- S6 Passport ---------- */
+async function loadPassport(id) {
+  const body = $('passportBody'); clear(body); body.appendChild(skeletonList(6));
+  try {
+    const p = DEMO.enabled ? MOCK.passport() : await A.passport(id);
+    state.passport = p; clear(body);
+    const cur = p.current_version || {};
+    const card = el('div', 'card passport ' + (p.current_decision && p.current_decision.verdict === 'review' ? 'review' : ''));
+    const head = el('div', 'passport-head');
+    const left = el('div');
+    const t = el('h2'); t.style.fontSize = '20px';
+    t.appendChild(document.createTextNode(p.identity.name + ' '));
+    t.appendChild(verdictPill(p.current_decision && p.current_decision.verdict));
+    left.appendChild(t);
+    left.appendChild(el('p', null, (p.identity.component_type === 'mcp' ? 'MCP server' : 'Package') +
+      ' · v' + (cur.version_label || '—') + ' · ' + p.identity.source));
+    head.appendChild(left);
+    const seal = el('div', 'seal ' + (p.current_decision && p.current_decision.verdict === 'allow' ? 'seal-allow' :
+      p.current_decision && p.current_decision.verdict === 'block' ? 'seal-block' : 'seal-review'),
+      p.current_decision && p.current_decision.verdict === 'allow' ? '✓' :
+      p.current_decision && p.current_decision.verdict === 'block' ? '×' : '!');
+    seal.style.width = '48px'; seal.style.height = '48px'; seal.style.fontSize = '22px';
+    head.appendChild(seal); card.appendChild(head);
+    card.appendChild(el('hr')).style.cssText = 'border:none;border-top:1px solid var(--border);margin:16px 0';
+    const dl = el('dl', 'kv');
+    const add = (k, v) => { dl.appendChild(el('dt', null, k)); dl.appendChild(el('dd', null, v)); };
+    add('Fingerprint', cur.fingerprint || '—');
+    add('Source', p.identity.source);
+    add('Permissions', (p.scopes || []).map(s => s.scope).join(', ') || 'none derived');
+    if ((p.unknown_scopes || []).length) add('Unmapped', p.unknown_scopes.map(s => s.scope).join(', '));
+    add('Dependencies', p.dependencies ? (p.dependencies.count + ' packages · ' + p.dependencies.critical + ' critical') : '—');
+    add('Coverage', (p.coverage ? fmt.pct(p.coverage.verified_pct) + '% verified · ' + fmt.pct(p.coverage.unknown_pct) + '% unknown' : '—'));
+    add('Approved baseline', p.baseline ? ('v' + p.baseline.version_label + ' · ' + p.baseline.fingerprint) : 'none yet');
+    add('Last checked', p.current_version ? fmt.ist(p.current_version.created_at) : '—');
+    card.appendChild(dl);
+    body.appendChild(card);
+
+    const vers = el('div', 'card'); vers.style.marginTop = '16px';
+    vers.appendChild(el('h3', null, 'Version history'));
+    const vt = el('table'); const vtb = el('tbody');
+    (p.versions || []).forEach(v => {
+      const tr = el('tr');
+      tr.appendChild(el('td', null, 'v' + v.version_label));
+      const ft = el('td', 'mono', fmt.fp(v.fingerprint)); tr.appendChild(ft);
+      const bt = el('td'); if (v.is_baseline) bt.appendChild(el('span', 'pill pill-allow', 'Approved baseline')); tr.appendChild(bt);
+      tr.appendChild(el('td', null, fmt.ist(v.created_at)));
+      vtb.appendChild(tr);
+    });
+    vt.appendChild(vtb); vers.appendChild(vt); body.appendChild(vers);
+
+    const dec = el('div', 'card'); dec.style.marginTop = '16px';
+    dec.appendChild(el('h3', null, 'Decision history'));
+    const tl = el('div', 'timeline'); tl.style.marginTop = '12px';
+    if (!(p.decisions || []).length) tl.appendChild(el('p', null, 'No decisions recorded yet.'));
+    (p.decisions || []).forEach(d => {
+      const it = el('div', 'tl-item' + (d.verdict === 'review' ? ' warn' : ''));
+      const hb = el('b'); hb.appendChild(document.createTextNode(d.verdict.toUpperCase() + ' — '));
+      hb.appendChild(el('code', null, d.rule_id || (d.source === 'human' ? 'human decision' : 'system')));
+      it.appendChild(hb);
+      it.appendChild(el('div', null, d.reason || ''));
+      it.appendChild(el('small', null, (d.actor || 'system') + ' · ' + fmt.ist(d.created_at)));
+      tl.appendChild(it);
+    });
+    dec.appendChild(tl); body.appendChild(dec);
+
+    if ((p.audit || []).length) {
+      const au = el('div', 'card'); au.style.marginTop = '16px';
+      au.appendChild(el('h3', null, 'Audit history'));
+      const at2 = el('table'); const atb = el('tbody');
+      p.audit.forEach(a => {
+        const tr = el('tr');
+        tr.appendChild(el('td', null, fmt.ist(a.created_at)));
+        tr.appendChild(el('td', null, a.action));
+        tr.appendChild(el('td', null, a.actor || 'system'));
+        const ht = el('td', 'mono', fmt.fp(a.hash)); tr.appendChild(ht);
+        atb.appendChild(tr);
+      });
+      at2.appendChild(atb); au.appendChild(at2); body.appendChild(au);
+    }
+    $('btnReassess').onclick = async () => {
+      try {
+        const r = await A.reassess(id);
+        state.assessmentId = r.assessment_id; toast('Reassessment queued.'); go('assessment');
+        pollAssessment(r.assessment_id, id);
+      } catch (e) { toast(e.message, true); }
+    };
+    $('btnToChanges').onclick = () => go('change', id);
+  } catch (e) {
+    if (!DEMO.enabled) { enableDemoMode(); return loadPassport(id); }
+    clear(body); body.appendChild(errorBox(e, () => loadPassport(id)));
+  }
+}
+
+/* ---------- S7 Change Monitor ---------- */
+async function loadChanges(id) {
+  const body = $('changeBody'); clear(body); body.appendChild(skeletonList(5));
+  try {
+    const c = DEMO.enabled ? MOCK.changes() : await A.changes(id); clear(body);
+    const list = c.material_changes || [];
+    if (!list.length) {
+      body.appendChild(emptyState('No changes detected',
+        'Nothing has changed since the last approved baseline for this component.',
+        'Back to components', () => go('components')));
+      return;
+    }
+    list.forEach(mc => {
+      const head = el('div', 'card attention');
+      const ar = el('div', 'att-row');
+      const l = el('div');
+      l.appendChild(el('h3', null, 'Material change — v' + (mc.from_version || '—') + ' → v' + mc.to_version));
+      l.appendChild(el('p', null, mc.why_it_matters));
+      ar.appendChild(l);
+      const pill = el('span', 'pill ' + (mc.materiality === 'material' ? 'pill-review' : 'pill-unknown'),
+        mc.materiality === 'material' ? '⚠ Material' : 'Informational');
+      ar.appendChild(pill); head.appendChild(ar); body.appendChild(head);
+
+      const grid = el('div', 'diff-grid');
+      const before = el('div', 'diff-card'); before.appendChild(el('h4', null, 'Before · approved baseline'));
+      const bp = el('div', 'perm same'); bp.appendChild(el('span', 'mono', mc.from_fingerprint ? fmt.fp(mc.from_fingerprint) : '—'));
+      const bl = el('div'); bl.style.cssText = 'font-size:12px;color:var(--muted);margin-top:4px';
+      bl.textContent = 'Approved fingerprint'; before.appendChild(bp); before.appendChild(bl);
+      const bsc = el('div'); bsc.style.marginTop = '12px';
+      (mc.before_scopes || []).forEach(s => bsc.appendChild(el('div', 'perm same', s)));
+      if (!(mc.added_scopes || []).length && !(mc.before_scopes || []).length) before.appendChild(el('p', null, 'No scopes'));
+      before.appendChild(bsc);
+      grid.appendChild(before);
+      const after = el('div', 'diff-card after'); after.appendChild(el('h4', null, 'After · current submission'));
+      const ap = el('div', 'perm same'); ap.appendChild(el('span', 'mono', mc.to_fingerprint ? fmt.fp(mc.to_fingerprint) : '—'));
+      const al = el('div'); al.style.cssText = 'font-size:12px;color:var(--muted);margin-top:4px';
+      al.textContent = 'Current fingerprint'; after.appendChild(ap); after.appendChild(al);
+      (mc.added_scopes || []).forEach(s => after.appendChild(el('div', 'perm add', '+ ' + s + ' — NEW')));
+      (mc.removed_scopes || []).forEach(s => after.appendChild(el('div', 'perm rem', '− ' + s)));
+      grid.appendChild(after); body.appendChild(grid);
+
+      const why = el('div', 'card'); why.appendChild(el('h3', null, 'Why it matters'));
+      why.appendChild(el('p', null, mc.why_it_matters));
+      const ch = el('p', null, 'Changed fields: ' + (mc.changed_fields || []).join(', '));
+      ch.style.cssText = 'color:var(--muted);font-size:13px;margin-top:8px'; why.appendChild(ch);
+      body.appendChild(why);
+
+      const nx = el('div', 'card'); nx.appendChild(el('h3', null, 'What happens next'));
+      nx.appendChild(el('p', null, mc.reassessment_id
+        ? 'Reassessment ran automatically and produced a new decision. A human reviewer must approve it.'
+        : 'A reassessment will run automatically. Nothing is auto-approved.'));
+      const btns = el('div'); btns.style.cssText = 'display:flex;gap:10px;margin-top:12px;flex-wrap:wrap';
+      const br = el('button', 'btn btn-primary', 'Go to review →'); br.onclick = () => go('reviews'); btns.appendChild(br);
+      const bp2 = el('button', 'btn btn-secondary', 'Open Trust Passport'); bp2.onclick = () => go('passport', id); btns.appendChild(bp2);
+      nx.appendChild(btns); body.appendChild(nx);
+    });
+  } catch (e) {
+    if (!DEMO.enabled) { enableDemoMode(); return loadChanges(id); }
+    clear(body); body.appendChild(errorBox(e, () => loadChanges(id)));
+  }
+}
+
+/* ---------- S8 Reviews ---------- */
+async function loadReviews() {
+  const body = $('reviewsBody'); clear(body); body.appendChild(skeletonList(4));
+  try {
+    const r = DEMO.enabled ? MOCK.reviews() : await A.reviews(); state.reviews = r; clear(body);
+    const pending = r.pending || [], decided = r.decided || [];
+    if (!pending.length) {
+      body.appendChild(emptyState('Nothing waiting for review',
+        'Every assessment has been decided. New material changes will appear here automatically.'));
+    } else {
+      pending.forEach(p => {
+        const c = el('div', 'card attention crit');
+        const ar = el('div', 'att-row'); const l = el('div');
+        l.appendChild(el('h3', null, p.component_name + ' — permission expansion'));
+        const rr = el('p'); rr.appendChild(document.createTextNode(p.reason || ''));
+        if (p.rule_id) { rr.appendChild(document.createTextNode(' ')); rr.appendChild(el('code', null, p.rule_id)); }
+        l.appendChild(rr);
+        const meta = el('p'); meta.style.color = 'var(--muted)';
+        meta.textContent = 'Waiting ' + fmt.ago(p.waiting_since);
+        l.appendChild(meta);
+        ar.appendChild(l);
+        const b = el('button', 'btn btn-primary btn-sm', 'Review decision');
+        b.onclick = () => openReview(p);
+        ar.appendChild(b); c.appendChild(ar); body.appendChild(c);
+      });
+    }
+    const dc = el('div', 'card'); dc.appendChild(el('h3', null, 'Decided recently'));
+    if (!decided.length) dc.appendChild(el('p', null, 'No decisions recorded yet.'));
+    else {
+      const t = el('table'); const tb = el('tbody');
+      decided.forEach(d => {
+        const tr = el('tr');
+        tr.appendChild(el('td', null, d.component_name));
+        tr.appendChild(el('td', null, 'v' + d.version_label));
+        const dt = el('td'); dt.appendChild(el('span', 'pill ' + (d.decision === 'approve' ? 'pill-allow' : d.decision === 'block' ? 'pill-block' : 'pill-review'), d.decision));
+        tr.appendChild(dt);
+        tr.appendChild(el('td', null, d.actor || 'system'));
+        tr.appendChild(el('td', null, fmt.ist(d.decided_at)));
+        tb.appendChild(tr);
+      });
+      t.appendChild(tb); dc.appendChild(t);
+    }
+    body.appendChild(dc); refreshBadges();
+  } catch (e) {
+    if (!DEMO.enabled) { enableDemoMode(); return loadReviews(loadReviews); }
+    clear(body); body.appendChild(errorBox(e, loadReviews));
+  }
+}
+function openReview(p) {
+  state.currentReview = p; state.decisionKind = 'approve';
+  const wrap = el('div');
+  const info = el('div'); info.style.cssText = 'background:var(--paper);border-radius:10px;padding:14px;margin-bottom:14px';
+  info.appendChild(el('div', null, p.component_name + ' · v' + p.version_label));
+  const rs = el('p'); rs.style.cssText = 'color:var(--slate);font-size:13px;margin-top:6px';
+  rs.textContent = p.reason || ''; info.appendChild(rs);
+  if (p.added_scopes && p.added_scopes.length) {
+    const sc = el('div'); sc.style.marginTop = '10px';
+    p.added_scopes.forEach(s => sc.appendChild(el('div', 'perm add', '+ ' + s + ' — NEW')));
+    info.appendChild(sc);
+  }
+  wrap.appendChild(info);
+  const lab = el('label'); lab.setAttribute('for', 'reasonInput');
+  lab.textContent = 'Reason' + (p.requires_reason ? ' (required)' : ' (recommended)');
+  lab.style.cssText = 'display:block;font-weight:600;font-size:14px;margin-bottom:6px';
+  wrap.appendChild(lab);
+  const ta = el('textarea'); ta.id = 'reasonInput'; ta.rows = 3;
+  ta.placeholder = 'Why are you approving or blocking this?';
+  wrap.appendChild(ta);
+  const err = el('div', 'err-msg'); err.id = 'reasonErr'; err.hidden = true; wrap.appendChild(err);
+  const opts = el('div'); opts.style.cssText = 'display:flex;gap:8px;margin-top:12px;flex-wrap:wrap';
+  (p.allowed_decisions || ['approve']).forEach(d => {
+    const b = el('button', 'btn btn-secondary btn-sm', d.replace('_', ' '));
+    b.onclick = () => {
+      state.decisionKind = d;
+      opts.querySelectorAll('button').forEach(x => { x.className = 'btn btn-secondary btn-sm'; });
+      b.className = 'btn btn-primary btn-sm';
+      $('modalSubmit').textContent = d === 'block' ? 'Block this change' : d === 'request_changes' ? 'Request changes' : 'Approve change';
+    };
+    opts.appendChild(b);
+  });
+  wrap.appendChild(opts);
+  openModal('Review decision — ' + p.component_name, wrap, 'Approve change');
+}
+
+/* ---------- S9 Audit ---------- */
+async function loadAudit() {
+  const body = $('auditBody'); clear(body); body.appendChild(skeletonList(5));
+  try {
+    const a = DEMO.enabled ? MOCK.audit() : await A.audit(); clear(body);
+    const chain = a.chain || {};
+    const st = el('div', 'card');
+    st.style.marginBottom = '16px';
+    const st2 = el('div', 'att-row');
+    const l = el('div');
+    l.appendChild(el('h3', null, chain.valid ? '✓ Audit chain verified' : '⛔ Audit chain broken'));
+    l.appendChild(el('p', null, chain.valid
+      ? (chain.length + ' events, hash-linked and intact.')
+      : ('Chain breaks at sequence ' + chain.broken_at_seq + '.')));
+    st2.appendChild(l);
+    const b = el('span', 'pill ' + (chain.valid ? 'pill-allow' : 'pill-block'), chain.valid ? '✓ Verified' : '⛔ Tampered');
+    st2.appendChild(b); st.appendChild(st2); body.appendChild(st);
+    if (!(a.items || []).length) {
+      body.appendChild(emptyState('No decisions yet', 'Audit events appear here as soon as components are assessed.'));
+      return;
+    }
+    const card = el('div', 'card'); card.style.padding = '0'; card.style.overflow = 'auto';
+    const t = el('table'); const hr = el('tr');
+    ['Time (IST)', 'Action', 'Component', 'Actor', 'Hash'].forEach(h => hr.appendChild(el('th', null, h)));
+    const th = el('thead'); th.appendChild(hr); t.appendChild(th);
+    const tb = el('tbody');
+    a.items.forEach(x => {
+      const tr = el('tr');
+      tr.appendChild(el('td', null, fmt.ist(x.created_at)));
+      tr.appendChild(el('td', null, x.action.replace(/_/g, ' ')));
+      tr.appendChild(el('td', null, x.component_name || '—'));
+      tr.appendChild(el('td', null, x.actor || 'system'));
+      tr.appendChild(el('td', 'mono', fmt.fp(x.hash)));
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); card.appendChild(t); body.appendChild(card);
+  } catch (e) {
+    if (!DEMO.enabled) { enableDemoMode(); return loadAudit(loadAudit); }
+    clear(body); body.appendChild(errorBox(e, loadAudit));
+  }
+}
+
+/* ---------- S10 Settings ---------- */
+async function loadSettings() {
+  const body = $('settingsBody'); clear(body); body.appendChild(skeletonList(4));
+  try {
+    const o = DEMO.enabled ? MOCK.overview() : await api('GET', '/api/overview');
+    const p = o.policy || {};
+    const mk = (title, desc, extra) => {
+      const c = el('div', 'card'); c.appendChild(el('h3', null, title));
+      const d = el('p', null, desc); d.style.cssText = 'color:var(--slate);font-size:14px;margin:6px 0 12px';
+      c.appendChild(d); if (extra) c.appendChild(extra); return c;
+    };
+    const dis = el('button', 'btn btn-secondary btn-sm', 'Available in the Team plan');
+    dis.disabled = true;
+    const dis2 = el('button', 'btn btn-secondary btn-sm', 'Available in the Team plan');
+    dis2.disabled = true;
+    body.appendChild(mk('Policy', 'Write and execute permissions always require a human approval. ' +
+      'Unknown evidence is never treated as safe. Mandatory evidence axes: ' +
+      ((p.mandatory_axes || []).join(', ') || 'source integrity, permissions') + '.', dis));
+    body.appendChild(mk('Subscription', 'Developer plan — individual assessments, full verdicts, reasons and remediation. ' +
+      'Team adds shared policies, continuous monitoring and CI checks. Verdicts are never paywalled.', dis2));
+    const pref = el('div'); const tz = el('p'); tz.style.cssText = 'color:var(--slate);font-size:14px';
+    tz.textContent = 'Timezone: Asia/Kolkata (IST) · Theme: Light · Language: English';
+    pref.appendChild(tz); body.appendChild(mk('Preferences', 'Fixed for this build.', pref));
+    const sec = el('div', 'card'); sec.appendChild(el('h3', null, 'Security posture'));
+    const sp = el('p'); sp.style.cssText = 'color:var(--slate);font-size:14px;margin:6px 0 0';
+    sp.textContent = 'Static analysis only — submitted components are never executed. ' +
+      'All decisions are made by a deterministic policy engine; AI explanations are labelled separately and never decide. ' +
+      'Every decision and audit event is stored with a hash chain.';
+    sec.appendChild(sp); body.appendChild(sec);
+  } catch (e) {
+    if (!DEMO.enabled) { enableDemoMode(); return loadSettings(); }
+    clear(body); body.appendChild(errorBox(e, loadSettings));
+  }
+}
+
+/* ---------- decision submit ---------- */
+async function submitDecision() {
+  const p = state.currentReview; if (!p) return;
+  const ta = $('reasonInput'); const reason = (ta.value || '').trim();
+  const err = $('reasonErr');
+  const needsReason = p.requires_reason && state.decisionKind !== 'approve';
+  if (needsReason && reason.length < 10) {
+    err.hidden = false; err.textContent = 'Please give a reason of at least 10 characters.'; ta.focus(); return;
+  }
+  const btn = $('modalSubmit'); btn.disabled = true;
+  try {
+    if (DEMO.enabled) {
+      // Demo mode: simulate the decision locally. No server call is made and
+      // the UI says so plainly — this is not a recorded decision.
+      closeModal();
+      toast('Demo mode — decision not recorded (no backend). Nothing was persisted.');
+      return;
+    }
+    const r = await A.decide(p.review_id, { decision: state.decisionKind, reason }, uuid());
+    closeModal();
+    toast('Decision recorded' + (r.baseline_updated ? ' — the baseline was updated.' : '.'));
+    loadReviews(); loadPassport(p.component_id); loadAudit(); refreshBadges();
+  } catch (e) {
+    err.hidden = false;
+    err.textContent = e.status === 403
+      ? 'Only a reviewer can decide this. Switch to the Reviewer role and try again.'
+      : e.message;
+  } finally { btn.disabled = false; }
+}
+
+/* ---------- boot ---------- */
+document.addEventListener('DOMContentLoaded', async () => {
+  $('mcpConfig').addEventListener('input', detectType);
+  $('mcpConfig').addEventListener('paste', () => setTimeout(detectType, 0));
+  $('pkgName').addEventListener('input', renderPreview);
+  await probeBackend();
+  await ensureSession();
+  loadOverview();
+  refreshBadges();
+});
+</script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a68a7cd1cc373e34',t:'MTc5NzA1NTAwNA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a68a7cd1cc373e34',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+</body>
+</html>

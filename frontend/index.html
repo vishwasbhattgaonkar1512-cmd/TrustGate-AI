@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrustGate AI — check a component before you trust it</title>
+<meta name="description" content="TrustGate AI checks AI components and MCP servers before you connect them. Import a project, get a real allow / review / block decision with evidence.">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230F1B2D'/><text x='16' y='23' font-family='Inter,sans-serif' font-size='18' font-weight='700' fill='%230E9F8A' text-anchor='middle'>T</text></svg>">
+</head>
+<body>
+<div class="app">
+
+  <aside class="sidebar" aria-label="Primary">
+    <div class="logo"><div class="logo-mark">T</div><div><b>TrustGate AI</b><small>LogicLabs · ActTrident 2026</small></div></div>
+    <button class="nav-item active" data-view="overview">◉ Overview</button>
+    <button class="nav-item" data-view="import">⇪ Import project</button>
+    <button class="nav-item" data-view="components">▦ Components</button>
+    <button class="nav-item" data-view="register">+ Add component</button>
+    <button class="nav-item" data-view="change">⇄ Change Monitor <span class="nav-badge" id="badgeChanges"></span></button>
+    <button class="nav-item" data-view="reviews">✓ Reviews <span class="nav-badge" id="badgeReviews"></span></button>
+    <button class="nav-item" data-view="audit">≡ Audit</button>
+    <button class="nav-item" data-view="settings">⚙ Settings</button>
+    <div class="sidebar-foot">
+      <div class="session"><div><b id="sessionName">—</b><span id="sessionRole"></span></div></div>
+      <button id="btnSignOut" class="btn btn-secondary btn-sm" style="display:none">Sign out</button>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+
+    <!-- S1 OVERVIEW -->
+    <section class="view active" id="view-overview" aria-labelledby="h-overview">
+      <div class="page-head">
+        <div><h1 id="h-overview">Overview</h1><p id="overviewSub">Loading…</p></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn btn-primary" id="btnImportTop">⇪ Import project</button>
+          <button class="btn btn-secondary" id="btnRegisterTop">+ Register component</button>
+        </div>
+      </div>
+      <div class="stack" id="overviewBody"></div>
+    </section>
+
+    <!-- S2 IMPORT PROJECT (primary journey) -->
+    <section class="view" id="view-import" aria-labelledby="h-import">
+      <div class="page-head">
+        <div><h1 id="h-import">Import a project</h1><p>Drop in your project and we will work out what is inside it, then check every component.</p></div>
+      </div>
+      <div id="importBody"></div>
+    </section>
+
+    <!-- S3 COMPONENTS -->
+    <section class="view" id="view-components" aria-labelledby="h-components">
+      <div class="page-head">
+        <div><h1 id="h-components">Components</h1><p>What you are trusting — and whether it is still trusted.</p></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn btn-primary" id="btnImportComp">⇪ Import project</button>
+          <button class="btn btn-secondary" id="btnRegisterComp">+ Register component</button>
+        </div>
+      </div>
+      <div id="componentsBody"></div>
+    </section>
+
+    <!-- S4 REGISTER (secondary, manual) -->
+    <section class="view" id="view-register" aria-labelledby="h-register">
+      <div class="page-head">
+        <div><h1 id="h-register">Add a component</h1><p>Check one component before you connect it. Takes about a minute.</p></div>
+      </div>
+      <div id="registerBody"></div>
+    </section>
+
+    <!-- S5 ASSESSMENT -->
+    <section class="view" id="view-assessment" aria-labelledby="h-assessment">
+      <div class="page-head">
+        <div><h1 id="h-assessment">Checking…</h1><p id="assessSub">Status: queued</p></div>
+      </div>
+      <div id="assessBody"></div>
+    </section>
+
+    <!-- S6 REPORT -->
+    <section class="view" id="view-report" aria-labelledby="h-report">
+      <div class="page-head">
+        <div><h1 id="h-report">Report</h1><p id="reportSub"></p></div>
+      </div>
+      <div id="reportBody"></div>
+    </section>
+
+    <!-- S7 TRUST PASSPORT -->
+    <section class="view" id="view-passport" aria-labelledby="h-passport">
+      <div class="page-head">
+        <div><h1 id="h-passport">Trust Passport</h1><p>Identity, evidence, permissions and history for one component.</p></div>
+      </div>
+      <div id="passportBody"></div>
+    </section>
+
+    <!-- S8 CHANGE MONITOR -->
+    <section class="view" id="view-change" aria-labelledby="h-change">
+      <div class="page-head">
+        <div><h1 id="h-change">Change Monitor</h1><p id="changeSub">Material changes and before/after comparison.</p></div>
+      </div>
+      <div id="changeBody"></div>
+    </section>
+
+    <!-- S9 REVIEWS -->
+    <section class="view" id="view-reviews" aria-labelledby="h-reviews">
+      <div class="page-head">
+        <div><h1 id="h-reviews">Reviews</h1><p>Decisions that need a human. Nothing is approved automatically.</p></div>
+      </div>
+      <div id="reviewsBody"></div>
+    </section>
+
+    <!-- S10 AUDIT -->
+    <section class="view" id="view-audit" aria-labelledby="h-audit">
+      <div class="page-head">
+        <div><h1 id="h-audit">Audit</h1><p>Every decision, hash-linked. Nothing is hidden or rewritten.</p></div>
+      </div>
+      <div id="auditBody"></div>
+    </section>
+
+    <!-- S11 SETTINGS -->
+    <section class="view" id="view-settings" aria-labelledby="h-settings">
+      <div class="page-head">
+        <div><h1 id="h-settings">Settings</h1><p>Policy, plan and preferences.</p></div>
+      </div>
+      <div id="settingsBody"></div>
+    </section>
+
+  </main>
+</div>
+
+<nav class="bottom-nav" aria-label="Mobile">
+  <button class="active" data-view="overview">Overview</button><button data-view="import">Import</button><button data-view="components">Components</button>
+  <button data-view="change">Changes</button><button data-view="reviews">Reviews</button><button data-view="audit">Audit</button>
+</nav>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="modal-bg" id="modalBg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <h3 id="modalTitle">Review decision</h3>
+  <div id="modalBody"></div>
+  <div class="modal-actions">
+    <button class="btn btn-secondary" id="modalCancel">Cancel</button>
+    <button class="btn btn-primary" id="modalSubmit">Submit decision</button>
+  </div>
+</div></div>
+
+<script type="module" src="app/app.js"></script>
+</body>
+</html>
