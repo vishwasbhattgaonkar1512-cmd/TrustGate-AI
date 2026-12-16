@@ -79,6 +79,34 @@ flowchart LR
 
 ---
 
+## Background Worker Architecture
+
+TrustGate AI separates HTTP request handling from asynchronous archive and assessment processing:
+- **FastAPI (`trustgate.api.main:app`)** accepts `POST /api/projects/imports` and `POST /api/components`, stages uploaded ZIPs into `IMPORT_STAGING_DIR`, and enqueues durable jobs in PostgreSQL (`jobs`).
+- **Background Worker (`scripts/run_worker.py`)** runs as a separate process, polling PostgreSQL (`run_worker_loop` / `AssessmentWorker`) with `SELECT ... FOR UPDATE SKIP LOCKED`, claiming `run_project_import` and `run_assessment` jobs, reading staged ZIPs from `IMPORT_STAGING_DIR`, and persisting results, evidence, and decisions.
+
+### Why We Did Not Deploy a Separate Render Background Worker
+
+1. **Cost control:** The hosted demonstration targets zero hosting cost; a separate paid Render Background Worker was not deployed.
+2. **Process separation & shared storage:** The API and worker must share both the same PostgreSQL database and the same `IMPORT_STAGING_DIR` filesystem. Render's ephemeral web-service filesystem is not shared with a developer's local Windows machine, so a local worker cannot access ZIPs staged on Render.
+3. **Actual hosted behavior:** The hosted Render API accepts and queues imports (`QUEUED`), and complete asynchronous processing requires running the API, PostgreSQL, and worker together locally with shared `DATABASE_URL` and `IMPORT_STAGING_DIR`.
+
+### Hosted Demo vs Local Complete Execution
+
+| Capability | Hosted Netlify + Render | Local Environment (Zero Cost) |
+| :--- | :--- | :--- |
+| Frontend | Netlify (`https://trustgate-ai.netlify.app/`) | Served by FastAPI at `http://127.0.0.1:8000/` |
+| API | Render (`https://trustgate-ai-173s.onrender.com`) | Local FastAPI (`uvicorn trustgate.api.main:app`) |
+| Database | Render PostgreSQL | Local PostgreSQL 16 (`trustgate`) |
+| Background worker | Not deployed | Local PowerShell (`python -m scripts.run_worker`) |
+| Import processing | Queued (`QUEUED`) | Completes end-to-end when API & worker share DB + `IMPORT_STAGING_DIR` |
+
+### Recommended Hackathon Demonstration Strategy
+- **Hosted demonstration:** Show <https://trustgate-ai.netlify.app/>, live authentication, dashboard, component registration, and honest `QUEUED` import submission.
+- **Local complete-processing demonstration:** Run PostgreSQL 16, FastAPI (Terminal 1), and `python -m scripts.run_worker` (Terminal 2) locally with identical `DATABASE_URL` and `IMPORT_STAGING_DIR` to demonstrate full worker logs and `COMPLETED` import/assessment results.
+
+---
+
 ## Technology Stack
 
 - **Backend:** Python 3.12, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2, psycopg 3, PyJWT
