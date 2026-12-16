@@ -189,7 +189,30 @@ def test_pg_e2e_fastapi_upload_worker_and_status_api(
         assert up_body["result_status"] is None
 
         worker = AssessmentWorker(session_factory=SessionLocal.begin)
-        assert worker.run_once(tenant_ids=[t1_id]) == 1
+        # 1 run_project_import job + 1 downstream run_assessment job for the eligible component
+        assert worker.run_once(tenant_ids=[t1_id]) == 2
+
+        with SessionLocal.begin() as s_verify:
+            from sqlalchemy import select
+
+            from trustgate.persistence.models_db import AssessmentModel, JobModel
+
+            jobs = list(
+                s_verify.execute(select(JobModel).where(JobModel.tenant_id == t1_id))
+                .scalars()
+                .all()
+            )
+            assert len(jobs) == 2
+            assert {j.job_type for j in jobs} == {"run_project_import", "run_assessment"}
+            assert all(j.status == "COMPLETED" for j in jobs)
+
+            assessments = list(
+                s_verify.execute(select(AssessmentModel).where(AssessmentModel.tenant_id == t1_id))
+                .scalars()
+                .all()
+            )
+            assert len(assessments) == 1
+            assert assessments[0].status == "COMPLETED"
 
         r_st = client.get(
             up_body["status_url"],
@@ -267,7 +290,29 @@ def test_pg_e2e_invalid_archive_rejected_cleanly(
         assert up_body["result_status"] is None
 
         worker = AssessmentWorker(session_factory=SessionLocal.begin)
+        # Invalid archive fails permanently on 1 run_project_import job; no assessment is enqueued
         assert worker.run_once(tenant_ids=[t1_id]) == 1
+
+        with SessionLocal.begin() as s_verify:
+            from sqlalchemy import select
+
+            from trustgate.persistence.models_db import AssessmentModel, JobModel
+
+            jobs = list(
+                s_verify.execute(select(JobModel).where(JobModel.tenant_id == t1_id))
+                .scalars()
+                .all()
+            )
+            assert len(jobs) == 1
+            assert {j.job_type for j in jobs} == {"run_project_import"}
+            assert all(j.status == "COMPLETED" for j in jobs)
+
+            assessments = list(
+                s_verify.execute(select(AssessmentModel).where(AssessmentModel.tenant_id == t1_id))
+                .scalars()
+                .all()
+            )
+            assert len(assessments) == 0
 
         r_st = client.get(
             up_body["status_url"],

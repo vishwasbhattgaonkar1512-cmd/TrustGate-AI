@@ -194,8 +194,8 @@ export function uuid() {
 
 export const endpoints = {
   // auth
-  login: (email, password) =>
-    request('POST', '/api/auth/login', { body: { email, password } }),
+  login: (email, password, tenantSlug = 'demo-trustgate') =>
+    request('POST', '/api/auth/login', { body: { tenant_slug: tenantSlug, email, password } }),
 
   me: (signal) =>
     request('GET', '/api/auth/me', { signal }),
@@ -265,10 +265,10 @@ export const endpoints = {
    * unimplemented route would be a false claim to the user. Uncomment both
    * lines in the same change that enables the Import submit button.
    * ------------------------------------------------------------------ */
-  // importProject: (formData, signal) =>
-  //   requestForm('POST', '/api/projects/imports', formData, { signal }),
-  // importStatus: (importId, signal) =>
-  //   request('GET', `/api/projects/imports/${encodeURIComponent(importId)}`, { signal })
+  importProject: (formData, signal) =>
+    requestForm('POST', '/api/projects/imports', formData, { signal }),
+  importStatus: (importId, signal) =>
+    request('GET', `/api/projects/imports/${encodeURIComponent(importId)}`, { signal })
 };
 
 /* ---------- backend availability probe ---------- */

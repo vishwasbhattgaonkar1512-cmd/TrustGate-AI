@@ -35,7 +35,8 @@ class ArchiveLimits(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     max_compressed_bytes: int = Field(default=25 * 1024 * 1024, ge=1)
-    max_entries: int = Field(default=200, ge=1)
+    # 500 entries bounds central-directory metadata while accommodating real multi-module repos.
+    max_entries: int = Field(default=500, ge=1)
     max_file_bytes: int = Field(default=2 * 1024 * 1024, ge=1)
     max_total_expanded_bytes: int = Field(default=100 * 1024 * 1024, ge=1)
     max_compression_ratio: int = Field(default=100, ge=1)

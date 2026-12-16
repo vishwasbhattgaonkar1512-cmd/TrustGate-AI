@@ -181,7 +181,7 @@ export function detectFileType(name) {
 export const IMPORT_LIMITS = {
   maxArchiveBytes: 25 * 1024 * 1024,       // 25 MiB compressed ZIP
   maxFileBytes: 2 * 1024 * 1024,           // 2 MiB per expanded file
-  maxFiles: 200,                           // archive entries
+  maxFiles: 500,                           // archive entries
   maxTotalExpandedBytes: 100 * 1024 * 1024,// 100 MiB total expanded size
   maxCompressionRatio: 100                 // 100:1 compression ratio
 };

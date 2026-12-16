@@ -129,44 +129,108 @@ function go(view, ids = {}) {
      - Passwords must NOT be written into any shareable document. They are
        shared out of band.
    ========================================================================== */
-const DEMO_CREDENTIALS = {
-  developer: ['developer@demo.local', 'demo-developer-2026'],
-  reviewer: ['reviewer@demo.local', ''],   // placeholder — backend seed value required
-  admin: ['admin@demo.local', '']          // placeholder — backend seed value required
-};
+async function handleLoginSubmit(tenantSlug, email, password) {
+  const slug = (tenantSlug || 'demo-trustgate').trim();
+  const em = (email || '').trim();
+  if (!slug || !em || !password) {
+    toast('Tenant slug, email, and password are required.', true);
+    return false;
+  }
+  try {
+    const r = await endpoints.login(em, password, slug);
+    tokens.set(r.access_token);
+    const me = await endpoints.me();
+    const identity = { ...me, email: em };
+    setSession(identity, r.access_token);
+    renderSession();
+    toast('Signed in as ' + (identity.email || identity.user_id) + ' (' + identity.role + ')');
+    refreshBadges();
+    return true;
+  } catch (e) {
+    clearSession();
+    renderSession();
+    toast(e.userMessage || 'Sign-in failed', true);
+    return false;
+  }
+}
 
 async function switchRole(role) {
-  const creds = DEMO_CREDENTIALS[role];
-  if (!creds) return;
   if (state.demoMode) {
-    setSession({ email: creds[0], role, tenant_id: 'demo', tenant_name: 'demo' }, null);
+    setSession({ email: role + '@demo-trustgate.local', role, tenant_id: 'demo', tenant_name: 'demo' }, null);
     renderSession();
     toast('Demo mode — signed in as ' + role + ' (no backend call made).');
     return;
   }
-  if (!creds[1]) {
-    /* No live credential configured for this role. Say so plainly instead of
-       sending an empty password to the backend. */
-    toast('No development account configured for the ' + role +
-          ' role yet. The backend seed values are still to be agreed.', true);
-    return;
-  }
-  try {
-    const r = await endpoints.login(creds[0], creds[1]);
-    setSession(r.user, r.access_token);
-    renderSession();
-    toast('Signed in as ' + r.user.email + ' (' + r.user.role + ')');
-    refreshBadges();
-  } catch (e) {
-    toast(e.userMessage || 'Sign-in failed', true);
-  }
+  clearSession();
+  renderSession();
+  toast('Sign in with your ' + role + ' credentials.');
 }
 
 function renderSession() {
-  $('sessionName').textContent = state.user ? state.user.email : 'Not signed in';
-  $('sessionRole').textContent = state.user ? ' · ' + state.user.role : '';
-  document.querySelectorAll('.role-switch button').forEach((b) =>
-    b.classList.toggle('active', b.dataset.role === state.role));
+  $('sessionName').textContent = state.user
+    ? (state.user.email || state.user.user_id || 'Signed in')
+    : 'Not signed in';
+  $('sessionRole').textContent = state.user && state.user.role ? ' · ' + state.user.role : '';
+  const signOutBtn = $('btnSignOut');
+  if (signOutBtn) signOutBtn.style.display = state.user ? '' : 'none';
+}
+
+function renderLoginScreen(errorMsg = null) {
+  const host = $('overviewBody');
+  if (!host) return;
+  while (host.firstChild) host.removeChild(host.firstChild);
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.style.maxWidth = '420px';
+
+  const h = document.createElement('h3');
+  h.textContent = 'Sign in to TrustGate AI';
+  card.appendChild(h);
+
+  const errEl = document.createElement('p');
+  errEl.style.cssText = 'color:var(--red, #b91c1c);font-size:13px;margin:8px 0';
+  errEl.textContent = errorMsg || '';
+  if (!errorMsg) errEl.style.display = 'none';
+  card.appendChild(errEl);
+
+  const makeField = (labelText, type, defaultVal, placeholder) => {
+    const lbl = document.createElement('label');
+    lbl.textContent = labelText;
+    lbl.style.cssText = 'display:block;font-size:13px;font-weight:600;margin:10px 0 4px';
+    const inp = document.createElement('input');
+    inp.className = 'input';
+    inp.type = type;
+    inp.value = defaultVal || '';
+    if (placeholder) inp.placeholder = placeholder;
+    inp.style.width = '100%';
+    card.appendChild(lbl);
+    card.appendChild(inp);
+    return inp;
+  };
+
+  const slugIn = makeField('Tenant slug', 'text', 'demo-trustgate', 'demo-trustgate');
+  const emailIn = makeField('Email', 'email', '', 'dev@demo-trustgate.local');
+  const passIn = makeField('Password', 'password', '', 'Password');
+
+  const btn = document.createElement('button');
+  btn.className = 'btn btn-primary';
+  btn.textContent = 'Sign in';
+  btn.style.marginTop = '14px';
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    const ok = await handleLoginSubmit(slugIn.value, emailIn.value, passIn.value);
+    btn.disabled = false;
+    if (ok) {
+      renderRegisterView();
+      loadOverview();
+      refreshBadges();
+    } else {
+      errEl.textContent = 'Sign-in failed. Check your tenant slug, email, and password.';
+      errEl.style.display = '';
+    }
+  });
+  card.appendChild(btn);
+  host.appendChild(card);
 }
 
 async function ensureSession() {
@@ -179,15 +243,15 @@ async function ensureSession() {
   if (tokens.get()) {
     try {
       const me = await endpoints.me();
-      setSession(me.user, tokens.get());
+      setSession(me, tokens.get());
       renderSession();
       return true;
     } catch (e) {
       clearSession();
     }
   }
-  await switchRole('developer');
-  return !!state.token;
+  renderSession();
+  return false;
 }
 
 /* ==========================================================================
@@ -248,7 +312,9 @@ async function loadOverview() {
        * Derive honestly from the endpoints that do exist. */
       const [comps, revs] = await Promise.all([
         endpoints.listComponents({ limit: 100, offset: 0 }),
-        endpoints.reviews()
+        endpoints.reviews().catch((err) =>
+          err && err.status === 403 ? { pending: [], restricted: true } : Promise.reject(err)
+        )
       ]);
       data = deriveOverview(comps, revs);
     }
@@ -256,7 +322,7 @@ async function loadOverview() {
     $('overviewSub').textContent = 'What needs your attention today · ' + fmt.ist(new Date().toISOString());
     refreshBadges();
   } catch (e) {
-    if (!state.demoMode) { enableDemoMode(); return loadOverview(); }
+    if (!state.demoMode && (!e || e.status === 0)) { enableDemoMode(); return loadOverview(); }
     R.clear(host);
     host.appendChild(R.errorState(e, loadOverview));
   }
@@ -304,7 +370,7 @@ async function loadComponents() {
         else if (kind === 'import') go('import');
       });
   } catch (e) {
-    if (!state.demoMode) { enableDemoMode(); return loadComponents(); }
+    if (!state.demoMode && (!e || e.status === 0)) { enableDemoMode(); return loadComponents(); }
     R.clear(host);
     host.appendChild(R.errorState(e, loadComponents));
   }
@@ -319,7 +385,7 @@ async function loadReviews() {
     R.renderReviews(host, r, openReview, switchRole);
     refreshBadges();
   } catch (e) {
-    if (!state.demoMode) { enableDemoMode(); return loadReviews(); }
+    if (!state.demoMode && (!e || e.status === 0)) { enableDemoMode(); return loadReviews(); }
     R.clear(host);
     host.appendChild(R.errorState(e, loadReviews));
   }
@@ -333,7 +399,7 @@ async function loadAudit() {
     state.audit = a;
     R.renderAudit(host, a);
   } catch (e) {
-    if (!state.demoMode) { enableDemoMode(); return loadAudit(); }
+    if (!state.demoMode && (!e || e.status === 0)) { enableDemoMode(); return loadAudit(); }
     R.clear(host);
     host.appendChild(R.errorState(e, loadAudit));
   }
@@ -352,7 +418,7 @@ async function loadSettings() {
     }
     R.renderSettings(host, { mandatory_axes: mandatory });
   } catch (e) {
-    if (!state.demoMode) { enableDemoMode(); return loadSettings(); }
+    if (!state.demoMode && (!e || e.status === 0)) { enableDemoMode(); return loadSettings(); }
     R.clear(host);
     host.appendChild(R.errorState(e, loadSettings));
   }
@@ -377,7 +443,7 @@ async function loadAssessment() {
       (a.current_stage ? ' · ' + a.current_stage : '') +
       (a.verdict ? ' · ' + fmt.verdictLabel(a.verdict) : '');
   } catch (e) {
-    if (!state.demoMode) { enableDemoMode(); return loadAssessment(); }
+    if (!state.demoMode && (!e || e.status === 0)) { enableDemoMode(); return loadAssessment(); }
     R.clear(host);
     host.appendChild(R.errorState(e, loadAssessment));
   }
@@ -398,7 +464,7 @@ async function loadReport() {
       ' · Version ' + (a.version_id || '').slice(0, 8) + ' · Fingerprint ' + fmt.fp(a.fingerprint);
     R.renderReport(host, a, (v, ids) => go(v, ids || {}));
   } catch (e) {
-    if (!state.demoMode) { enableDemoMode(); return loadReport(); }
+    if (!state.demoMode && (!e || e.status === 0)) { enableDemoMode(); return loadReport(); }
     R.clear(host);
     host.appendChild(R.errorState(e, loadReport));
   }
@@ -427,7 +493,7 @@ async function loadPassport(id) {
       },
       (v, ids) => go(v, Object.assign({ assessmentId: pAssessment }, ids || {})));
   } catch (e) {
-    if (!state.demoMode) { enableDemoMode(); return loadPassport(id); }
+    if (!state.demoMode && (!e || e.status === 0)) { enableDemoMode(); return loadPassport(id); }
     R.clear(host);
     host.appendChild(R.errorState(e, () => loadPassport(id)));
   }
@@ -442,7 +508,7 @@ async function loadChanges(id) {
     $('changeSub').textContent = 'Material changes and before/after comparison';
     R.renderChanges(host, c, (v, ids) => go(v, ids || {}));
   } catch (e) {
-    if (!state.demoMode) { enableDemoMode(); return loadChanges(id); }
+    if (!state.demoMode && (!e || e.status === 0)) { enableDemoMode(); return loadChanges(id); }
     R.clear(host);
     host.appendChild(R.errorState(e, () => loadChanges(id)));
   }
@@ -489,7 +555,7 @@ async function loadChangeMonitor() {
     card.appendChild(list);
     host.appendChild(card);
   } catch (e) {
-    if (!state.demoMode) { enableDemoMode(); return loadChangeMonitor(); }
+    if (!state.demoMode && (!e || e.status === 0)) { enableDemoMode(); return loadChangeMonitor(); }
     R.clear(host);
     host.appendChild(R.errorState(e, loadChangeMonitor));
   }
@@ -769,8 +835,28 @@ async function submitRegistration() {
    ========================================================================== */
 function renderImportView() {
   R.renderImport($('importBody'), state.import, {
-    onFiles: handleImportFiles
+    onFiles: handleImportFiles,
+    onProjectName: (name) => {
+      state.import.projectName = name;
+    },
+    onSubmit: handleImportSubmit,
+    onReset: () => {
+      stopImportPoll();
+      resetImport();
+      renderImportView();
+    }
   });
+}
+
+let _importPollTimer = null;
+let _importPollInFlight = false;
+
+function stopImportPoll() {
+  if (_importPollTimer) {
+    clearTimeout(_importPollTimer);
+    _importPollTimer = null;
+  }
+  _importPollInFlight = false;
 }
 
 function handleImportFiles(files) {
@@ -778,30 +864,96 @@ function handleImportFiles(files) {
   if (err) {
     state.import.error = err;
     state.import.files = [];
+    state.import.file = null;
     state.import.step = 'select';
     renderImportView();
     toast(err, true);
     return;
   }
   state.import.error = null;
-  setImportFiles(files.map((f) => ({ name: f.name, size: f.size, type: f.type })));
+  const rawFile = files[0];
+  setImportFiles([{ name: rawFile.name, size: rawFile.size, type: rawFile.type }]);
+  state.import.file = rawFile;
+  if (!state.import.projectName) {
+    state.import.projectName = rawFile.name.replace(/\.zip$/i, '');
+  }
   renderImportView();
 }
 
 function validateImportFiles(files) {
-  if (!files || !files.length) return 'Choose at least one file.';
-  if (files.length > IMPORT_LIMITS.maxFiles) {
-    return 'That is more than ' + IMPORT_LIMITS.maxFiles + ' files. Split the import.';
+  if (!files || !files.length) return 'Choose one ZIP archive.';
+  if (files.length > 1) return 'Upload one ZIP archive at a time.';
+  const f = files[0];
+  if (!f.name.toLowerCase().endsWith('.zip')) {
+    return f.name + ' is not a .zip archive.';
   }
-  for (const f of files) {
-    if (f.size > IMPORT_LIMITS.maxFileBytes) {
-      return f.name + ' is larger than ' + fmt.bytes(IMPORT_LIMITS.maxFileBytes) + '.';
-    }
-    if (f.size > IMPORT_LIMITS.maxArchiveBytes) {
-      return f.name + ' is larger than ' + fmt.bytes(IMPORT_LIMITS.maxArchiveBytes) + '.';
-    }
+  if (f.size > IMPORT_LIMITS.maxArchiveBytes) {
+    return f.name + ' is larger than ' + fmt.bytes(IMPORT_LIMITS.maxArchiveBytes) + '.';
   }
   return null;
+}
+
+async function handleImportSubmit() {
+  const name = (state.import.projectName || '').trim();
+  if (!name) {
+    state.import.error = 'Project name is required.';
+    renderImportView();
+    return;
+  }
+  if (!state.import.file) {
+    state.import.error = 'Choose a valid ZIP archive.';
+    renderImportView();
+    return;
+  }
+  stopImportPoll();
+  state.import.error = null;
+  state.import.step = 'importing';
+  state.import.result = null;
+  renderImportView();
+
+  const fd = new FormData();
+  fd.append('project_name', name);
+  fd.append('file', state.import.file, state.import.file.name);
+
+  try {
+    const res = await endpoints.importProject(fd);
+    state.import.importId = res.import_id;
+    state.import.result = res;
+    renderImportView();
+    scheduleImportPoll(res.import_id);
+  } catch (err) {
+    state.import.step = 'preview';
+    state.import.error = err instanceof ApiError ? err.message : 'Import upload failed.';
+    renderImportView();
+    toast(state.import.error, true);
+  }
+}
+
+function scheduleImportPoll(importId) {
+  stopImportPoll();
+  const tick = async () => {
+    if (_importPollInFlight || state.import.importId !== importId) return;
+    _importPollInFlight = true;
+    try {
+      const statusRes = await endpoints.importStatus(importId);
+      state.import.result = statusRes;
+      if (statusRes.processing_state === 'COMPLETED' || statusRes.processing_state === 'FAILED') {
+        state.import.step = 'done';
+        stopImportPoll();
+        renderImportView();
+        return;
+      }
+      renderImportView();
+      _importPollInFlight = false;
+      _importPollTimer = setTimeout(tick, 1500);
+    } catch (err) {
+      _importPollInFlight = false;
+      stopImportPoll();
+      state.import.error = err instanceof ApiError ? err.message : 'Status polling failed.';
+      renderImportView();
+    }
+  };
+  _importPollTimer = setTimeout(tick, 1000);
 }
 
 /* ==========================================================================
@@ -962,8 +1114,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   $('btnImportComp').addEventListener('click', () => go('import'));
   $('btnRegisterTop').addEventListener('click', () => go('register'));
   $('btnRegisterComp').addEventListener('click', () => go('register'));
-  document.querySelectorAll('.role-switch button').forEach((b) =>
-    b.addEventListener('click', () => switchRole(b.dataset.role)));
+  const signOutBtn = $('btnSignOut');
+  if (signOutBtn) {
+    signOutBtn.addEventListener('click', () => {
+      clearSession();
+      renderSession();
+      renderLoginScreen();
+    });
+  }
   $('modalCancel').addEventListener('click', closeModal);
   $('modalBg').addEventListener('click', (e) => { if (e.target === $('modalBg')) closeModal(); });
 
@@ -973,7 +1131,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   state.probeDone = true;
   if (!online) enableDemoMode();
 
-  await ensureSession();
+  const authed = await ensureSession();
+  if (!authed && !state.demoMode) {
+    renderLoginScreen();
+    return;
+  }
   renderRegisterView();
   loadOverview();
   refreshBadges();

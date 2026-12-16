@@ -378,7 +378,8 @@ export function renderImport(host, imp, handlers) {
 
   const input = el('input');
   input.type = 'file';
-  input.multiple = true;
+  input.multiple = false;
+  input.accept = '.zip,application/zip';
   input.style.display = 'none';
   input.id = 'importFileInput';
   /* Visually hidden, but it must still carry an accessible name so screen
@@ -465,18 +466,77 @@ export function renderImport(host, imp, handlers) {
   np.style.cssText = 'color:var(--slate);font-size:14px;margin:6px 0 12px';
   notice.appendChild(np);
 
-  const disabled = el('button', 'btn btn-primary', 'Import project');
-  disabled.disabled = true;
-  disabled.setAttribute('aria-disabled', 'true');
-  disabled.title = 'Available once the backend implements the import endpoint';
-  notice.appendChild(disabled);
+  const formCard = el('div', 'card');
+  const nameLabel = el('label', null, 'Project name *');
+  nameLabel.style.cssText = 'display:block;font-size:13px;font-weight:600;margin-bottom:6px';
+  const nameInput = el('input', 'input');
+  nameInput.type = 'text';
+  nameInput.placeholder = 'e.g. my-mcp-service';
+  nameInput.value = imp.projectName || '';
+  nameInput.style.cssText = 'width:100%;max-width:420px;margin-bottom:12px';
+  nameInput.addEventListener('input', () => {
+    if (handlers.onProjectName) handlers.onProjectName(nameInput.value);
+    submitBtn.disabled = !nameInput.value.trim() || !imp.file || imp.step === 'importing';
+  });
+  formCard.appendChild(nameLabel);
+  formCard.appendChild(nameInput);
 
-  const locked = el('div');
-  locked.style.marginTop = '10px';
-  locked.appendChild(el('span', 'badge-locked', '⏸ Contract approved — awaiting backend implementation'));
-  notice.appendChild(locked);
+  const btnRow = el('div');
+  btnRow.style.cssText = 'display:flex;gap:8px;align-items:center';
+  const submitBtn = el('button', 'btn btn-primary', imp.step === 'importing' ? 'Importing…' : 'Import project');
+  submitBtn.disabled = !(imp.projectName || '').trim() || !imp.file || imp.step === 'importing';
+  submitBtn.addEventListener('click', () => { if (handlers.onSubmit) handlers.onSubmit(); });
+  btnRow.appendChild(submitBtn);
 
-  stack.appendChild(notice);
+  if (imp.importId || imp.file) {
+    const resetBtn = el('button', 'btn btn-secondary btn-sm', 'Reset');
+    resetBtn.addEventListener('click', () => { if (handlers.onReset) handlers.onReset(); });
+    btnRow.appendChild(resetBtn);
+  }
+  formCard.appendChild(btnRow);
+  stack.appendChild(formCard);
+
+  if (imp.result) {
+    const res = imp.result;
+    const resCard = el('div', 'card');
+    resCard.appendChild(el('h3', null, 'Import status: ' + (res.processing_state || 'UNKNOWN') + (res.result_status ? ' (' + res.result_status + ')' : '')));
+    if (res.import_id) resCard.appendChild(el('p', null, 'Import ID: ' + res.import_id));
+    if (res.project && res.project.name) {
+      resCard.appendChild(el('p', null, 'Project: ' + res.project.name + ' · Ecosystems: ' + ((res.project.detected_ecosystems || []).join(', ') || 'none')));
+    }
+    if (Array.isArray(res.components)) {
+      resCard.appendChild(el('p', null, 'Components: ' + res.components.length + ' · Dependency edges: ' + (Array.isArray(res.dependency_edges) ? res.dependency_edges.length : 0)));
+    }
+    if (Array.isArray(res.detected_files) && res.detected_files.length) {
+      resCard.appendChild(el('p', null, 'Detected files (' + res.detected_files.length + '):'));
+      const detList = el('ul');
+      res.detected_files.forEach((f) => {
+        const label = typeof f === 'string'
+          ? f
+          : [f.path || f.file_path || '(unknown)', f.file_type || f.parser, f.status].filter(Boolean).join(' · ');
+        detList.appendChild(el('li', null, label));
+      });
+      resCard.appendChild(detList);
+    }
+    if (Array.isArray(res.unsupported_files) && res.unsupported_files.length) {
+      resCard.appendChild(el('p', null, 'Unsupported files (' + res.unsupported_files.length + '):'));
+      const unsupList = el('ul');
+      res.unsupported_files.forEach((f) => {
+        const label = typeof f === 'string'
+          ? f
+          : [f.path || f.file_path || '(unknown)', f.reason || f.message].filter(Boolean).join(' — ');
+        unsupList.appendChild(el('li', null, label));
+      });
+      resCard.appendChild(unsupList);
+    }
+    if (Array.isArray(res.warnings) && res.warnings.length) {
+      const warnList = el('ul');
+      res.warnings.forEach((w) => warnList.appendChild(el('li', null, (w.code ? '[' + w.code + '] ' : '') + (w.message || String(w)))));
+      resCard.appendChild(warnList);
+    }
+    stack.appendChild(resCard);
+  }
+
   host.appendChild(stack);
   return stack;
 }
