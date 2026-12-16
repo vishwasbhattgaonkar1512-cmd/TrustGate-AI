@@ -9,6 +9,7 @@
 
 TrustGate AI is a change-aware software supply-chain security and Model Context Protocol (MCP) governance platform. It helps development and security teams track software components, validate project archives statically, collect evidence-backed assessments, detect material changes against approved baselines, and enforce accountable human review with a tamper-evident audit chain.
 
+**Video Link:**  https://drive.google.com/file/d/1LmiSuMd0Sb_fgcI5W694q5IGyuu7dXBl/view?usp=drivesdk
 ---
 
 ## Problem Statement
