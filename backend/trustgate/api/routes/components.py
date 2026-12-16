@@ -128,3 +128,75 @@ def replay_assessment(
     return get_assessment_replay(
         session=session, tenant_id=principal.tenant_id, assessment_id=assessment_id
     )
+
+
+overview_router = APIRouter(prefix="/api", tags=["overview"])
+
+
+@overview_router.get("/overview")
+def get_overview_summary(
+    principal: Annotated[AuthenticatedPrincipal, Depends(get_current_principal)],
+    session: Annotated[Session, Depends(get_db_session, scope="function")],
+) -> dict[str, Any]:
+    """Return tenant-scoped component decision counts and recent decisions."""
+    from sqlalchemy import select
+
+    from trustgate.persistence.models_db import ComponentModel, DecisionModel
+
+    comps = (
+        session.execute(
+            select(ComponentModel).where(ComponentModel.tenant_id == principal.tenant_id)
+        )
+        .scalars()
+        .all()
+    )
+    comp_by_id = {c.id: c for c in comps}
+
+    decisions = (
+        session.execute(
+            select(DecisionModel)
+            .where(DecisionModel.tenant_id == principal.tenant_id)
+            .order_by(DecisionModel.created_at.desc(), DecisionModel.id.desc())
+        )
+        .scalars()
+        .all()
+    )
+
+    latest_by_comp: dict[uuid.UUID, DecisionModel] = {}
+    for d in decisions:
+        if d.component_id not in latest_by_comp:
+            latest_by_comp[d.component_id] = d
+
+    allowed_count = sum(1 for d in latest_by_comp.values() if d.verdict == "ALLOW")
+    needs_review_count = sum(1 for d in latest_by_comp.values() if d.verdict == "REVIEW")
+    blocked_count = sum(1 for d in latest_by_comp.values() if d.verdict == "BLOCK")
+    total_components = len(comps)
+    unassessed_count = max(
+        0, total_components - (allowed_count + needs_review_count + blocked_count)
+    )
+
+    recent_decisions = []
+    for d in decisions[:10]:
+        comp = comp_by_id.get(d.component_id)
+        recent_decisions.append(
+            {
+                "decision_id": str(d.id),
+                "component_id": str(d.component_id),
+                "component_name": comp.display_source if comp else str(d.component_id),
+                "component_type": comp.component_type if comp else "UNKNOWN",
+                "verdict": d.verdict,
+                "rule_id": d.rule_id,
+                "reason": d.reason,
+                "assessment_id": str(d.assessment_id),
+                "created_at": d.created_at.isoformat(),
+            }
+        )
+
+    return {
+        "total_components": total_components,
+        "allowed_count": allowed_count,
+        "needs_review_count": needs_review_count,
+        "blocked_count": blocked_count,
+        "unassessed_count": unassessed_count,
+        "recent_decisions": recent_decisions,
+    }

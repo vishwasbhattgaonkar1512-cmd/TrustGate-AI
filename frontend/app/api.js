@@ -200,6 +200,9 @@ export const endpoints = {
   me: (signal) =>
     request('GET', '/api/auth/me', { signal }),
 
+  overview: (signal) =>
+    request('GET', '/api/overview', { signal }),
+
   // detection hint (not a verdict)
   detect: (source, signal) =>
     request('POST', '/api/components/detect', { body: { source }, signal }),

@@ -300,6 +300,23 @@ function showDemoBanner() {
 /* ==========================================================================
    DATA LOADERS
    ========================================================================== */
+function normalizeComponentResponse(response) {
+  if (Array.isArray(response)) {
+    return { items: response, total: response.length };
+  }
+  if (response && Array.isArray(response.items)) {
+    return { items: response.items, total: response.total ?? response.items.length };
+  }
+  if (response && Array.isArray(response.components)) {
+    return { items: response.components, total: response.total ?? response.components.length };
+  }
+  throw new Error('Unexpected components API response format');
+}
+
+function canAccessReviews() {
+  return state.role === 'reviewer' || state.role === 'admin';
+}
+
 async function loadOverview() {
   const host = $('overviewBody');
   R.skeletonList(5, host);
@@ -308,15 +325,21 @@ async function loadOverview() {
     if (state.demoMode) {
       data = demoOverview();
     } else {
-      /* GET /api/overview is NOT in the frozen contract (Gap G1).
-       * Derive honestly from the endpoints that do exist. */
-      const [comps, revs] = await Promise.all([
-        endpoints.listComponents({ limit: 100, offset: 0 }),
-        endpoints.reviews().catch((err) =>
-          err && err.status === 403 ? { pending: [], restricted: true } : Promise.reject(err)
-        )
-      ]);
-      data = deriveOverview(comps, revs);
+      const ov = await endpoints.overview();
+      data = {
+        counts: {
+          total: ov.total_components ?? 0,
+          allow: ov.allowed_count ?? 0,
+          review: ov.needs_review_count ?? 0,
+          block: ov.blocked_count ?? 0,
+          unassessed: ov.unassessed_count ?? 0
+        },
+        attention: [],
+        recent_decisions: (ov.recent_decisions || []).map((d) => ({
+          ...d,
+          verdict: String(d.verdict || '').toLowerCase()
+        }))
+      };
     }
     R.renderOverview(host, data, (v, ids) => go(v, ids || {}));
     $('overviewSub').textContent = 'What needs your attention today · ' + fmt.ist(new Date().toISOString());
@@ -331,7 +354,10 @@ async function loadOverview() {
 function deriveOverview(comps, revs) {
   const items = comps.items || [];
   const counts = { allow: 0, review: 0, block: 0, total: items.length };
-  items.forEach((c) => { if (counts[c.verdict] !== undefined) counts[c.verdict] += 1; });
+  items.forEach((c) => {
+    const v = String(c.verdict || c.latest_verdict || '').toLowerCase();
+    if (counts[v] !== undefined) counts[v] += 1;
+  });
   const attention = [];
   (revs.pending || []).forEach((p) => {
     attention.push({
@@ -359,9 +385,10 @@ async function loadComponents() {
   const host = $('componentsBody');
   R.skeletonList(5, host);
   try {
-    const data = state.demoMode
+    const raw = state.demoMode
       ? demoComponents()
       : await endpoints.listComponents(state.componentQuery);
+    const data = normalizeComponentResponse(raw);
     state.components = data;
     R.renderComponents(host, data,
       (id) => go('passport', { componentId: id }),
@@ -370,6 +397,7 @@ async function loadComponents() {
         else if (kind === 'import') go('import');
       });
   } catch (e) {
+    console.error('[loadComponents] failed:', e && e.message, e && e.stack, e);
     if (!state.demoMode && (!e || e.status === 0)) { enableDemoMode(); return loadComponents(); }
     R.clear(host);
     host.appendChild(R.errorState(e, loadComponents));
@@ -391,11 +419,37 @@ async function loadReviews() {
   }
 }
 
+function normalizeAuditResponse(raw) {
+  if (!Array.isArray(raw)) return raw;
+  const events = [...raw].sort((x, y) => (x.seq ?? 0) - (y.seq ?? 0));
+  if (!events.length) {
+    return { events: [], chain: { valid: true, empty: true, verified_count: 0 } };
+  }
+  for (let i = 0; i < events.length; i += 1) {
+    const ev = events[i];
+    if (ev.seq === undefined || ev.seq === null || !ev.event_hash) {
+      return { events, chain: { valid: false, incomplete: true, broken_at_seq: ev.seq ?? i + 1 } };
+    }
+    if (i === 0) {
+      if (ev.prev_hash !== null && ev.prev_hash !== undefined) {
+        return { events, chain: { valid: false, broken_at_seq: ev.seq } };
+      }
+    } else {
+      const prev = events[i - 1];
+      if (ev.seq !== prev.seq + 1 || ev.prev_hash !== prev.event_hash) {
+        return { events, chain: { valid: false, broken_at_seq: ev.seq } };
+      }
+    }
+  }
+  return { events, chain: { valid: true, verified_count: events.length } };
+}
+
 async function loadAudit() {
   const host = $('auditBody');
   R.skeletonList(5, host);
   try {
-    const a = state.demoMode ? demoAudit() : await endpoints.audit({ limit: 100, offset: 0 });
+    const raw = state.demoMode ? demoAudit() : await endpoints.audit({ limit: 100, offset: 0 });
+    const a = normalizeAuditResponse(raw);
     state.audit = a;
     R.renderAudit(host, a);
   } catch (e) {
@@ -493,6 +547,7 @@ async function loadPassport(id) {
       },
       (v, ids) => go(v, Object.assign({ assessmentId: pAssessment }, ids || {})));
   } catch (e) {
+    console.error('[loadPassport] failed:', { id, status: e && e.status, message: e && e.message, stack: e && e.stack }, e);
     if (!state.demoMode && (!e || e.status === 0)) { enableDemoMode(); return loadPassport(id); }
     R.clear(host);
     host.appendChild(R.errorState(e, () => loadPassport(id)));
@@ -523,7 +578,10 @@ async function loadChangeMonitor() {
   const host = $('changeBody');
   R.skeletonList(4, host);
   try {
-    const cs = state.demoMode ? demoComponents() : await endpoints.listComponents({ limit: 100, offset: 0 });
+    const rawCs = state.demoMode
+      ? demoComponents()
+      : await endpoints.listComponents({ limit: 100, offset: 0 });
+    const cs = normalizeComponentResponse(rawCs);
     const withChanges = (cs.items || []).filter((c) => c.has_material_change);
     R.clear(host);
     if (!withChanges.length) {
@@ -563,10 +621,17 @@ async function loadChangeMonitor() {
 
 async function refreshBadges() {
   try {
-    const r = state.demoMode ? demoReviews() : await endpoints.reviews();
-    const n = (r.pending || []).length;
-    $('badgeReviews').textContent = n ? String(n) : '';
-    const cs = state.demoMode ? demoComponents() : await endpoints.listComponents({ limit: 100, offset: 0 });
+    if (state.demoMode || canAccessReviews()) {
+      const r = state.demoMode ? demoReviews() : await endpoints.reviews();
+      const n = (r.pending || []).length;
+      $('badgeReviews').textContent = n ? String(n) : '';
+    } else {
+      $('badgeReviews').textContent = '';
+    }
+    const rawCs = state.demoMode
+      ? demoComponents()
+      : await endpoints.listComponents({ limit: 100, offset: 0 });
+    const cs = normalizeComponentResponse(rawCs);
     const m = (cs.items || []).filter((c) => c.has_material_change).length;
     $('badgeChanges').textContent = m ? String(m) : '';
   } catch (e) { /* badges are non-critical */ }
@@ -941,6 +1006,9 @@ function scheduleImportPoll(importId) {
         state.import.step = 'done';
         stopImportPoll();
         renderImportView();
+        if (statusRes.processing_state === 'COMPLETED') {
+          refreshBadges();
+        }
         return;
       }
       renderImportView();

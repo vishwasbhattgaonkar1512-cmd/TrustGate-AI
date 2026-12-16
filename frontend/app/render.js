@@ -298,17 +298,22 @@ export function renderComponents(host, data, onOpen, onFilter) {
   items.forEach((c) => {
     const tr = el('tr', 'clickable');
     const nameTd = el('td');
-    nameTd.appendChild(el('b', null, c.name));
-    const src = el('div', null, c.source);
+    nameTd.appendChild(el('b', null, c.name || c.display_source || c.component_key || 'Unknown'));
+    const src = el('div', null, c.source || c.component_key || '');
     src.style.cssText = 'color:var(--muted);font-size:12px';
     nameTd.appendChild(src);
     tr.appendChild(nameTd);
-    tr.appendChild(el('td', null, c.component_type === 'mcp' ? 'MCP server' : 'Package'));
-    tr.appendChild(el('td', 'mono', c.current_version || '—'));
-    const vt = el('td'); vt.appendChild(verdictPill(c.verdict)); tr.appendChild(vt);
-    tr.appendChild(el('td', null, fmt.ago(c.last_assessed_at)));
+    const typeLabel = (c.component_type === 'mcp' || c.component_type === 'MCP_SERVER')
+      ? 'MCP server'
+      : (c.component_type || 'Package');
+    tr.appendChild(el('td', null, typeLabel));
+    tr.appendChild(el('td', 'mono', c.current_version || (c.current_version_id ? String(c.current_version_id).slice(0, 8) : 'Version unavailable')));
+    const vt = el('td');
+    vt.appendChild(c.verdict ? verdictPill(c.verdict) : el('span', 'pill', 'Not assessed'));
+    tr.appendChild(vt);
+    tr.appendChild(el('td', null, c.last_assessed_at ? fmt.ago(c.last_assessed_at) : '—'));
     tr.appendChild(el('td', null, '→'));
-    if (onOpen) tr.addEventListener('click', () => onOpen(c.component_id));
+    if (onOpen) tr.addEventListener('click', () => onOpen(c.component_id || c.id));
     tb.appendChild(tr);
   });
 
@@ -834,6 +839,10 @@ export function renderReport(host, a, onNavigate) {
 export function renderPassport(host, p, onReassess, onNavigate) {
   clear(host);
   const stack = el('div', 'stack');
+  const ident = p.identity || p.component || p;
+  const identId = ident.component_id || ident.id || p.id || null;
+  const identName = ident.name || ident.display_source || ident.component_key || 'Unknown component';
+  const identSource = ident.source || ident.component_key || '';
   const cur = p.current_version || {};
   const dec = p.current_decision || {};
 
@@ -842,12 +851,13 @@ export function renderPassport(host, p, onReassess, onNavigate) {
   const left = el('div');
   const t = el('h2');
   t.style.fontSize = '20px';
-  t.appendChild(document.createTextNode(p.identity.name + ' '));
-  t.appendChild(verdictPill(dec.verdict));
+  t.appendChild(document.createTextNode(identName + ' '));
+  t.appendChild(dec.verdict ? verdictPill(dec.verdict) : el('span', 'pill', 'Not assessed'));
   left.appendChild(t);
   left.appendChild(el('p', null,
-    (p.identity.component_type === 'mcp' ? 'MCP server' : 'Package') +
-    ' · v' + (cur.version_label || '—') + ' · ' + p.identity.source));
+    ((ident.component_type === 'mcp' || ident.component_type === 'MCP_SERVER') ? 'MCP server' : (ident.component_type || 'Package')) +
+    ' · ' + (cur.version_label ? 'v' + cur.version_label : 'Version unavailable') +
+    (identSource ? ' · ' + identSource : '')));
   head.appendChild(left);
   const seal = el('div', 'seal ' + (dec.verdict === 'allow' ? 'seal-allow' : dec.verdict === 'block' ? 'seal-block' : 'seal-review'),
     fmt.verdictSymbol(dec.verdict));
@@ -862,7 +872,7 @@ export function renderPassport(host, p, onReassess, onNavigate) {
   const dl = el('dl', 'kv');
   const add = (k, v) => { dl.appendChild(el('dt', null, k)); dl.appendChild(el('dd', null, v)); };
   add('Fingerprint', cur.fingerprint || '—');
-  add('Source', p.identity.source);
+  add('Source', identSource || 'Unavailable');
   add('Permissions', (p.scopes || []).map((s) => s.scope).join(', ') || 'none derived');
   if ((p.unknown_scopes || []).length) add('Unmapped', p.unknown_scopes.map((s) => s.scope).join(', '));
   add('Dependencies', p.dependencies ? (p.dependencies.count + ' packages · ' + p.dependencies.critical + ' critical') : '—');
@@ -877,12 +887,12 @@ export function renderPassport(host, p, onReassess, onNavigate) {
   const repBtn = el('button', 'btn btn-primary btn-sm', 'Open full report');
   repBtn.addEventListener('click', () => onNavigate && onNavigate('report', {
     assessmentId: (p.current_version && p.current_version.assessment_id) || null,
-    componentId: p.identity.component_id
+    componentId: identId
   }));
   acts.appendChild(repBtn);
   const chgBtn = el('button', 'btn btn-secondary btn-sm', 'Change Monitor');
   chgBtn.addEventListener('click', () => onNavigate && onNavigate('change', {
-    componentId: p.identity.component_id
+    componentId: identId
   }));
   acts.appendChild(chgBtn);
   card.appendChild(acts);
@@ -993,11 +1003,22 @@ export function renderChanges(host, c, onNavigate) {
   clear(host);
   const stack = el('div', 'stack');
   const list = c.material_changes || [];
+  const hasBaseline = Boolean(c.baseline || c.has_baseline || c.baseline_id);
 
   if (!list.length) {
-    stack.appendChild(emptyState('No changes detected',
-      'Nothing has changed since the last approved baseline for this component.',
-      'Back to components', () => onNavigate && onNavigate('components')));
+    if (!hasBaseline) {
+      stack.appendChild(emptyState(
+        'Baseline not established',
+        'An approved baseline is required before TrustGate AI can report changes against a trusted reference state.',
+        'Back to components', () => onNavigate && onNavigate('components')
+      ));
+    } else {
+      stack.appendChild(emptyState(
+        'No material changes detected',
+        'Nothing has changed since the last approved baseline for this component.',
+        'Back to components', () => onNavigate && onNavigate('components')
+      ));
+    }
     host.appendChild(stack);
     return stack;
   }

@@ -57,9 +57,13 @@ def _bounded_request(
                 raise SSRFError("Response exceeds maximum allowed size.")
             chunks.append(chunk)
 
+        headers = stream_resp.headers.copy()
+        for h in ("content-encoding", "content-length", "transfer-encoding"):
+            headers.pop(h, None)
+
         return httpx.Response(
             status_code=stream_resp.status_code,
-            headers=stream_resp.headers,
+            headers=headers,
             content=b"".join(chunks),
             request=stream_resp.request,
         )
