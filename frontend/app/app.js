@@ -848,17 +848,20 @@ async function submitRegistration() {
     if (reg.tab === 'mcp') {
       const src = (reg.mcpConfig || '').trim();
       if (!src) throw { message: 'Paste an MCP configuration first.' };
-      try { JSON.parse(src); }
+      let parsed;
+      try { parsed = JSON.parse(src); }
       catch (e) { throw { message: 'That is not valid JSON. Check for a missing comma or quote.' }; }
-      body = { component_type: 'mcp', input_form: 'mcp_config', source: src };
-      if (reg.version) body.version_label = reg.version;
+      body = { component_type: 'MCP_SERVER', source: 'mcp-config', mcp_config: parsed };
+      if (reg.version && reg.version.trim()) body.submitted_version = reg.version.trim();
     } else {
       if (!reg.pkgName.trim()) throw { message: 'Enter a package name.' };
       if (!reg.pkgVersion.trim()) throw { message: 'Enter the exact package version.' };
+      const eco = String(reg.ecosystem || 'pypi').toLowerCase();
+      const ctype = eco === 'npm' ? 'NPM_PACKAGE' : 'PYPI_PACKAGE';
       body = {
-        component_type: 'package', input_form: 'package', ecosystem: reg.ecosystem,
-        source: reg.ecosystem + ':' + reg.pkgName.trim() + '@' + reg.pkgVersion.trim(),
-        version_label: reg.pkgVersion.trim()
+        component_type: ctype,
+        source: reg.pkgName.trim(),
+        submitted_version: reg.pkgVersion.trim()
       };
     }
   } catch (e) {
