@@ -230,3 +230,27 @@ def test_cyclonedx_and_spdx_json_relationships_and_duplicate_guards() -> None:
     }
     res_spdx_dup = discover_project_files([("dup.spdx.json", json.dumps(spdx_dup).encode("utf-8"))])
     assert "dup.spdx.json" in res_spdx_dup.failed_files
+
+
+def test_python_requirements_constraints_vs_poetry_lock_and_malformed() -> None:
+    # 1. requirements.txt constraint alone -> declared_version only, resolved_version is None
+    req_only = discover_project_files([("requirements.txt", b"fastapi>=0.115.0\n")])
+    assert len(req_only.components) == 1
+    assert req_only.components[0].declared_version == ">=0.115.0"
+    assert req_only.components[0].resolved_version is None
+    assert req_only.relationships == ()
+
+    # 2. Valid poetry.lock -> explicit resolved_version
+    poetry_lock = (
+        b'[[package]]\nname = "fastapi"\nversion = "0.115.0"\ncategory = "main"\noptional = false\n'
+    )
+    locked = discover_project_files([("poetry.lock", poetry_lock)])
+    assert len(locked.components) == 1
+    assert locked.components[0].name == "fastapi"
+    assert locked.components[0].resolved_version == "0.115.0"
+
+    # 3. Malformed poetry.lock -> failed_files, no fabricated components or edges
+    bad_lock = discover_project_files([("poetry.lock", b"[[package\nbad toml ===")])
+    assert "poetry.lock" in bad_lock.failed_files
+    assert bad_lock.components == ()
+    assert bad_lock.relationships == ()
